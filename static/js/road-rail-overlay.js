@@ -30,27 +30,8 @@
     const railKey = legend.querySelector('.rail-key');
     let railwayRequest;
 
-    const basemapStyles = {
-        tracks: 'https://demotiles.maplibre.org/style.json',
-        city: {
-            version: 8,
-            sources: {
-                osm: {
-                    type: 'raster',
-                    tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-                    tileSize: 256,
-                    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors'
-                }
-            },
-            layers: [
-                { id: 'city-road-background', type: 'background', paint: { 'background-color': '#f5f7f8' } },
-                { id: 'city-road-network', type: 'raster', source: 'osm', paint: { 'raster-opacity': .58, 'raster-saturation': -.82, 'raster-contrast': -.32, 'raster-brightness-max': .98 } }
-            ]
-        }
-    };
-
     basemapSelector.addEventListener('change', () => {
-        map.setStyle(basemapStyles[basemapSelector.value]);
+        map.setStyle(trackBasemaps[basemapSelector.value]);
     });
 
     map.on('style.load', () => {
@@ -88,7 +69,7 @@
 
     function loadRailway() {
         if (!railwayRequest) {
-            railwayRequest = fetch('../data/rail_routes_real.geojson?v=jinwen-freight-1')
+            railwayRequest = fetch('../data/rail_routes_real.geojson?v=maci-stops-1')
                 .then(response => {
                     if (!response.ok) throw new Error('铁路轨迹加载失败');
                     return response.json();

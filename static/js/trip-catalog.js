@@ -38,7 +38,11 @@
     ];
     const content = stops.map((stop, index) => `${index ? `<span class="path-line ${stops[index - 1].nextLine}" aria-hidden="true"></span>` : ''}<div class="path-stop"><small>${stop.label}</small><strong>${show(stop.name)}</strong></div>`).join('');
     const description = stops.map(stop => `${stop.label} ${stop.name || '未记录'}`).join('，');
-    return `<div class="train-path" aria-label="列车全程：${escapeHtml(description)}">${content}</div>`;
+    const lines = trip.railLines?.join(' · ');
+    return `<div class="train-path-card">
+      <div class="train-path" aria-label="列车全程：${escapeHtml(description)}">${content}</div>
+      <div class="train-lines"><span>途经线路</span><strong${lines ? '' : ' class="missing"'}>${show(lines)}</strong></div>
+    </div>`;
   };
   const clean = value => String(value ?? '').trim();
   const cityName = place => {
@@ -69,7 +73,6 @@
     const events = [];
     trips.forEach((trip, tripOrder) => {
       const recorded = new Set();
-      let recordSlot = 0;
       const add = (category, label, name, identity, arrival = false) => {
         const value = clean(name);
         if (!value) return;
@@ -77,11 +80,6 @@
         if (recorded.has(key)) return;
         recorded.add(key);
         events.push({tripId: trip.id, category, label, name: value, key, tripOrder, slot: recorded.size, moment: eventMoment(trip, arrival)});
-      };
-      const addRecord = (metric, label, value) => {
-        if (!Number.isFinite(value) || value <= 0) return;
-        const measured = metric.endsWith('speed') ? Math.round(value * 10) / 10 : Math.round(value);
-        events.push({tripId: trip.id, category: 'record', metric, label, value: measured, tripOrder, slot: recorded.size + ++recordSlot, moment: eventMoment(trip, true)});
       };
       if (trip.mode === 'train') {
         const stationKey = place => [clean(place?.country), clean(place?.name)];
@@ -91,9 +89,6 @@
         add('city', '城市', cityName(trip.destination), cityKey(trip.destination), true);
         add('train-model', '车型', trip.model, clean(trip.model));
         add('rail-operator', '铁路局', trip.operator, clean(trip.operator));
-        addRecord('train-distance', '最远距离', trip.distanceKm);
-        addRecord('train-duration', '最长乘坐时长', trip.durationMinutes);
-        addRecord('train-speed', '最高平均速度', trip.speedKmh);
       } else {
         const airportKey = place => clean(place?.code) || [clean(place?.country), clean(place?.name)];
         add('airport', '机场', trip.origin.name, airportKey(trip.origin));
@@ -105,8 +100,6 @@
         const fromCountry = clean(trip.origin.country);
         const toCountry = clean(trip.destination.country);
         if (fromCountry && toCountry && fromCountry !== toCountry) add('country', '国家', toCountry, toCountry, true);
-        addRecord('air-distance', '最远距离', trip.distanceKm);
-        addRecord('air-duration', '最长乘坐时长', trip.durationMinutes);
       }
     });
     events.sort((a, b) => a.moment === b.moment
@@ -115,17 +108,8 @@
     const counts = new Map();
     const uniqueCounts = new Map([['country', 1]]);
     const rarityVisited = new Map();
-    const records = new Map();
     const achievements = new Map(trips.map(trip => [trip.id, []]));
     events.forEach(event => {
-      if (event.category === 'record') {
-        const previous = records.get(event.metric);
-        if (previous === undefined || event.value > previous) {
-          records.set(event.metric, event.value);
-          if (previous !== undefined) achievements.get(event.tripId).push({...event, previous});
-        }
-        return;
-      }
       const base = event.category === 'country' && (event.name === 'China' || event.name === '中国') ? 1 : 0;
       const count = (counts.get(event.key) ?? base) + 1;
       counts.set(event.key, count);
@@ -152,15 +136,16 @@
     achievements.forEach(items => items.sort((a, b) => a.slot - b.slot));
     return achievements;
   };
-  const recordDisplay = (metric, value) => metric.endsWith('duration') ? duration(value) : metric.endsWith('speed') ? speed(value) : distance(value);
   const achievementNouns = {station: '座车站', airport: '座机场', city: '座城市', country: '个国家', 'rail-operator': '个铁路局', airline: '家航空公司', 'train-model': '种车型', 'aircraft-model': '种机型'};
   const rarityNames = {common: '普通', rare: '稀有', epic: '史诗', legendary: '传说', retired: '退役'};
   const achievementSection = trip => {
     const items = state.achievements.get(trip.id) || [];
-    const awards = (state.globalAwards.get(trip.id) || []).map(item => `<div class="achievement-card milestone"><div class="achievement-top"><span>${escapeHtml(item.category === 'collection' ? '系列全收集' : item.category === 'consecutive' ? '特别成就' : '里程碑')}</span><span class="achievement-unlock"><i class="bi bi-award"></i> 解锁</span></div><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.detail)}</small></div>`).join('');
-    const cards = items.map(item => item.category === 'record'
-      ? `<div class="achievement-card record"><div class="achievement-top"><span>${escapeHtml(item.label)}</span><span class="achievement-record-mark"><i class="bi bi-trophy"></i> 刷新记录</span></div><strong>${recordDisplay(item.metric, item.value)}</strong><small>此前 ${recordDisplay(item.metric, item.previous)}</small></div>`
-      : `<div class="achievement-card${item.first ? ' first' : ''}"><div class="achievement-top"><span>${escapeHtml(item.label)}</span>${item.first ? '<span class="achievement-first"><i class="bi bi-stars"></i> 首次</span>' : ''}</div><strong>${escapeHtml(item.name)}</strong><small>${item.first ? `首次打卡 · 打卡的第 ${item.ordinal} ${achievementNouns[item.category]}` : `第 ${item.count} 次打卡`}</small>${item.rarityProgress ? `<span class="achievement-progress">已打卡 ${item.rarityProgress.seen}${item.category === 'train-model' ? `/${item.rarityProgress.total}` : ''} 种${escapeHtml(rarityNames[item.rarityProgress.rarity] || item.rarityProgress.rarity)}${item.category === 'train-model' ? '车型' : '机型'}</span>` : ''}</div>`).join('');
+    const awards = (state.globalAwards.get(trip.id) || []).map(item => {
+      const theme = window.TravelAchievements.themes[item.theme];
+      const badge = item.type === 'highest' ? '最高记录' : item.type === 'achieved' ? '达成' : '解锁';
+      return `<div class="achievement-card milestone award-${item.theme}"><div class="achievement-top"><span>${escapeHtml(theme.title)}</span><span class="achievement-unlock"><i class="bi bi-${theme.icon}" aria-hidden="true"></i> ${badge}</span></div><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.detail)}</small></div>`;
+    }).join('');
+    const cards = items.map(item => `<div class="achievement-card${item.first ? ' first' : ''}"><div class="achievement-top"><span>${escapeHtml(item.label)}</span>${item.first ? '<span class="achievement-first"><i class="bi bi-stars"></i> 首次</span>' : ''}</div><strong>${escapeHtml(item.name)}</strong><small>${item.first ? `首次打卡 · 打卡的第 ${item.ordinal} ${achievementNouns[item.category]}` : `第 ${item.count} 次打卡`}</small>${item.rarityProgress ? `<span class="achievement-progress">已打卡 ${item.rarityProgress.seen}${item.category === 'train-model' ? `/${item.rarityProgress.total}` : ''} 种${escapeHtml(rarityNames[item.rarityProgress.rarity] || item.rarityProgress.rarity)}${item.category === 'train-model' ? '车型' : '机型'}</span>` : ''}</div>`).join('');
     return `<div class="section-label">TRAVEL ACHIEVEMENTS / 旅行成就</div><div class="achievement-grid">${(awards || cards) ? awards + cards : '<p class="achievement-empty">这条行程暂无可统计的打卡项目。</p>'}</div>`;
   };
 
@@ -356,7 +341,7 @@
     const global = window.TravelAchievements.build(trips, roster);
     state.globalAwards = new Map(trips.map(trip => [trip.id, []]));
     global.unlocked.forEach(item => state.globalAwards.get(item.tripId)?.push(item));
-    const requestedTrip = new URLSearchParams(location.search).get('trip');
+    const requestedTrip = new URLSearchParams(window.location.search).get('trip');
     if (requestedTrip && trips.some(trip => trip.id === requestedTrip)) state.selected = requestedTrip;
     $('#totalCount').textContent = trips.length;
     $('#railCount').textContent = trips.filter(trip => trip.mode === 'train').length;

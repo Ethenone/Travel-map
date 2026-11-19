@@ -12,15 +12,15 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
   <link rel="stylesheet" href="static/css/trip-catalog.css">
+  <link rel="stylesheet" href="static/css/atlas-page-nav.css">
 </head>
 <body>
-  <header class="topbar">
-    <a class="brand" href="TravelAtlas.html"><span class="brand-icon"><i class="bi bi-bezier2"></i></span><span><strong>Travel Atlas</strong><small>JOURNEY ARCHIVE</small></span></a>
-    <nav class="page-tabs" aria-label="页面导航">
-      <a href="TravelAtlas.html"><i class="bi bi-bezier2"></i><span>连线地图</span></a>
-      <a href="TravelAtlasCity.html"><i class="bi bi-map-fill"></i><span>城市探索</span></a>
-      <a class="active" aria-current="page" href="TravelAtlasTrips.html"><i class="bi bi-ticket-perforated"></i><span>行程档案</span></a>
-      <a href="TravelAtlasAchievements.html"><i class="bi bi-award"></i><span>旅行成就</span></a>
+  <header class="topbar atlas-header atlas-header--archive">
+    <a class="brand" href="index.html"><span class="brand-icon"><i class="bi bi-bezier2"></i></span><span><strong>Travel Atlas</strong><small>JOURNEY ARCHIVE</small></span></a>
+    <nav class="atlas-page-nav" aria-label="页面切换">
+      <a href="TravelAtlasTrips.html" aria-current="page"><i class="bi bi-ticket-perforated" aria-hidden="true"></i><span>行程档案</span></a>
+      <a href="TravelAtlasAchievements.html"><i class="bi bi-award" aria-hidden="true"></i><span>旅行成就</span></a>
+      <a href="index.html"><i class="bi bi-house-door" aria-hidden="true"></i><span>主界面</span></a>
     </nav>
     <span class="header-note">每一段路，都有自己的坐标。</span>
   </header>

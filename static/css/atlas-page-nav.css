@@ -1,0 +1,132 @@
+.atlas-header,
+#mainNav.atlas-header > .container-fluid {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 0 16px !important;
+}
+
+#mainNav.atlas-header {
+    padding: 0 !important;
+}
+
+.atlas-header.topbar {
+    height: 64px;
+    min-height: 0;
+}
+
+.atlas-header .brand,
+#mainNav.atlas-header .navbar-brand {
+    flex: 0 0 158px;
+    min-width: 0;
+    margin: 0;
+}
+
+.atlas-page-nav {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid #293747;
+    border-radius: 11px;
+    background: #121c28;
+}
+
+.atlas-page-nav a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 0 12px;
+    border-radius: 8px;
+    color: #aebfcd;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.2;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.atlas-page-nav a:hover,
+.atlas-page-nav a:focus-visible {
+    color: #fff;
+    background: #203040;
+}
+
+.atlas-page-nav a[aria-current="page"] {
+    color: #a8eee1;
+    background: #253b40;
+}
+
+.atlas-header .nav-meta,
+.atlas-header .header-note {
+    margin-left: auto;
+}
+
+.atlas-header--quick .toolbar {
+    min-width: 0;
+    overflow-x: auto;
+}
+
+@media (max-width: 1180px) {
+    .atlas-header--quick .toolbar .tool-btn span {
+        display: none;
+    }
+}
+
+@media (max-width: 760px) {
+    .atlas-header .brand,
+    #mainNav.atlas-header .navbar-brand {
+        flex-basis: 38px;
+    }
+
+    .atlas-header .brand > :nth-child(2),
+    .atlas-header .brand-copy {
+        display: none;
+    }
+
+    .atlas-page-nav a {
+        padding-inline: 7px;
+    }
+
+    .atlas-header.topbar.atlas-header--quick {
+        height: auto;
+        min-height: 64px;
+        padding-block: 11px !important;
+        flex-wrap: wrap;
+        row-gap: 8px;
+    }
+
+    .atlas-header--quick .toolbar {
+        flex: 0 0 100%;
+    }
+}
+
+@media (max-width: 560px) {
+    .atlas-header.topbar,
+    .atlas-header.topbar.atlas-header--quick {
+        min-height: 58px;
+    }
+
+    .atlas-header.topbar {
+        height: 58px;
+    }
+
+    .atlas-header.topbar.atlas-header--quick {
+        padding-block: 8px !important;
+    }
+
+    #mainNav.atlas-header .nav-meta {
+        display: none;
+    }
+}
+
+@media (max-width: 360px) {
+    .atlas-page-nav a {
+        gap: 4px;
+        padding-inline: 5px;
+    }
+}

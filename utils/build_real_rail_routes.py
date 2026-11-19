@@ -227,7 +227,7 @@ def load_network(source, cache_path, rebuild=False):
     return build_network(source, cache_path)
 
 
-def load_stations(path):
+def load_stations(path, workbook_path=None):
     stations = {}
     with path.open(encoding="utf-8", newline="") as file:
         for row in csv.DictReader(file):
@@ -239,6 +239,30 @@ def load_stations(path):
                 }
             except (KeyError, TypeError, ValueError):
                 continue
+    # Newly recorded local-service stops may not yet be in the exported CSV.
+    # Use the workbook's current station directory to fill those gaps.
+    if workbook_path is not None:
+        workbook = load_workbook(workbook_path, read_only=True, data_only=True)
+        try:
+            if "车站列表" in workbook.sheetnames:
+                for row in sheet_records(workbook["车站列表"]):
+                    name = str(row.get("车站") or "").strip()
+                    if not name or name in stations:
+                        continue
+                    try:
+                        lon, lat = float(row["经度"]), float(row["纬度"])
+                    except (KeyError, TypeError, ValueError):
+                        continue
+                    if not (-180 <= lon <= 180 and -90 <= lat <= 90):
+                        continue
+                    stations[name] = {
+                        "coord": (lon, lat),
+                        "province": str(row.get("省") or ""),
+                        "city": str(row.get("市") or ""),
+                        "supplemental": True,
+                    }
+        finally:
+            workbook.close()
     return stations
 
 
@@ -282,9 +306,9 @@ def load_trips(workbook_path):
     return trips
 
 
-def astar(network, starts, goals, start_coord, goal_coord, line_hint="", allowed_line_key=""):
+def astar(network, starts, goals, start_coord, goal_coord, line_hint="", allowed_line_key="", require_rail_path=False):
     start_set, goal_set = set(starts), set(goals)
-    if start_set & goal_set:
+    if start_set & goal_set and not require_rail_path:
         return []
     nodes, edges, adjacency = network["nodes"], network["edges"], network["adjacency"]
     hint = normalized_line_name(line_hint)
@@ -306,6 +330,8 @@ def astar(network, starts, goals, start_coord, goal_coord, line_hint="", allowed
             break
         if cost != best.get(node):
             continue
+        # Shared snap candidates can be kilometres from both stations. Require
+        # an actual rail path so overlapping candidate sets cannot skip a leg.
         if node in goal_set and node in parent:
             total = cost + haversine(nodes[node], goal_coord)
             if total < selected_total:
@@ -476,6 +502,7 @@ def match_trips(network, trips, stations):
                     stations[origin]["coord"],
                     stations[destination]["coord"],
                     allowed_line_key=required_line_key,
+                    require_rail_path=any(stations[name].get("supplemental") for name in (origin, destination)),
                 )
                 if required_line_key and path is None:
                     raise ValueError(f"No {required_line} path for {trip['train']}: {origin} -> {destination}")
@@ -628,7 +655,7 @@ def main():
     source = railway_dir / "railways.geojson"
     cache = railway_dir / "rail_network_v3.pkl"
     network = load_network(source, cache, args.rebuild_network)
-    stations = load_stations(REFERENCE_DATA / "stations_data.csv")
+    stations = load_stations(REFERENCE_DATA / "stations_data.csv", args.database / "火车乘坐记录.xlsx")
     trips = load_trips(args.database / "火车乘坐记录.xlsx")
     features, stats = match_trips(network, trips, stations)
 

@@ -732,7 +732,7 @@ body {
     }
 
 /* 隐藏原来的元素 */
-.top-section, header, .button-group, #train-stats, #travel-stats, footer {
+.top-section, .button-group, #train-stats, #travel-stats, footer {
     display: none !important;
 }
 
@@ -1065,27 +1065,6 @@ a:focus-visible {
     text-transform: uppercase;
 }
 
-.quick-entry {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 8px 12px;
-    color: #04131e;
-    background: linear-gradient(135deg, var(--atlas-cyan), #8ba3ff);
-    border: 1px solid rgba(163, 239, 238, 0.7);
-    border-radius: 999px;
-    box-shadow: 0 6px 18px rgba(77, 215, 208, 0.2);
-    text-decoration: none;
-    transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
-}
-
-.quick-entry:hover {
-    color: #04131e;
-    filter: brightness(1.08);
-    transform: translateY(-1px);
-    box-shadow: 0 8px 22px rgba(77, 215, 208, 0.3);
-}
-
 .github-entry {
     display: inline-flex;
     align-items: center;
@@ -1108,23 +1087,6 @@ a:focus-visible {
 
 .github-entry i {
     font-size: 1rem;
-}
-
-.archive-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 7px 10px;
-    color: #bdf7e9;
-    background: rgba(38, 170, 137, 0.12);
-    border: 1px solid rgba(77, 215, 208, 0.2);
-    border-radius: 999px;
-}
-
-.archive-badge i {
-    color: #48dda9;
-    font-size: 0.42rem;
-    filter: drop-shadow(0 0 5px #48dda9);
 }
 
 .app-container {
@@ -1281,42 +1243,6 @@ a:focus-visible {
 .map-area {
     min-width: 0;
     background: #06101c;
-}
-
-.map-context {
-    position: absolute;
-    top: 18px;
-    left: 18px;
-    z-index: 90;
-    display: grid;
-    max-width: min(420px, calc(100% - 36px));
-    padding: 12px 16px;
-    pointer-events: none;
-    background: rgba(5, 17, 30, 0.78);
-    border: 1px solid rgba(183, 220, 246, 0.18);
-    border-radius: 14px;
-    box-shadow: 0 14px 36px rgba(0, 8, 20, 0.24);
-    backdrop-filter: blur(14px);
-}
-
-.map-context-kicker {
-    color: var(--atlas-cyan);
-    font-size: 0.58rem;
-    font-weight: 800;
-    letter-spacing: 0.17em;
-}
-
-.map-context strong {
-    margin-top: 2px;
-    font-family: "Newsreader", Georgia, serif;
-    font-size: 1.12rem;
-    font-weight: 600;
-}
-
-#currentMapDescription {
-    margin-top: 2px;
-    color: #9cb0c3;
-    font-size: 0.68rem;
 }
 
 .sidebar-right {
@@ -1563,10 +1489,6 @@ a:focus-visible {
 }
 
 @media (max-width: 820px) {
-    .nav-description {
-        display: none;
-    }
-
     .sidebar-left {
         position: absolute;
         inset: 0 auto 0 0;
@@ -1583,12 +1505,6 @@ a:focus-visible {
 
     .sidebar-right {
         width: min(380px, calc(100vw - 54px));
-    }
-
-    .map-context {
-        top: 12px;
-        left: 66px;
-        padding: 9px 12px;
     }
 
     .floating-chart-panel {
@@ -1611,14 +1527,6 @@ a:focus-visible {
         gap: 8px;
     }
 
-    .trip-entry-label {
-        display: none;
-    }
-
-    .trip-entry {
-        padding: 8px 9px;
-    }
-
     #mainNav {
         height: 58px;
     }
@@ -1638,20 +1546,8 @@ a:focus-visible {
         font-size: 1rem;
     }
 
-    .archive-badge {
-        display: none;
-    }
-
-    #currentMapDescription {
-        display: none;
-    }
-
     .github-entry-label {
         display: none;
-    }
-
-    .map-context strong {
-        font-size: 0.96rem;
     }
 
     .map-toolbar {

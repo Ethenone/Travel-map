@@ -1,8 +1,8 @@
 {
-  "total_trips": 227,
+  "total_trips": 242,
   "total_time": [
-    766,
-    1
+    819,
+    6
   ],
   "longest_trip": {
     "train": "Z202",
@@ -16,9 +16,9 @@
     "to": "太原",
     "duration": "0h10min"
   },
-  "short_trips": 61,
-  "overnight_trips": 33,
-  "total_distance": 81208,
+  "short_trips": 62,
+  "overnight_trips": 36,
+  "total_distance": 85173,
   "farest_trip": {
     "train": "G302",
     "from": "广州南",
@@ -85,24 +85,24 @@
   },
   "railway_city_top": [
     "上海市",
-    108
+    112
   ],
   "railway_prov_top": [
     "上海市",
-    108
+    112
   ],
   "railway_stat_top": [
     "上海虹桥",
-    27
+    28
   ],
-  "railway_station_count": 146,
-  "railway_city_count": 60,
+  "railway_station_count": 159,
+  "railway_city_count": 66,
   "railway_prov_count": 18,
   "air_total_trips": 74,
-  "air_total_time_minutes": 13292,
+  "air_total_time_minutes": 13297,
   "air_total_time": [
     221,
-    32
+    37
   ],
   "air_total_distance": 171119,
   "foreign_rail_total_trips": 9,
@@ -110,6 +110,6 @@
   "foreign_rail_total_distance": 0,
   "foreign_rail_missing_time_trips": 9,
   "foreign_rail_missing_distance_trips": 9,
-  "combined_total_time_minutes": 59253,
-  "combined_total_distance": 252327
+  "combined_total_time_minutes": 62443,
+  "combined_total_distance": 256292
 }

@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import csv
 import json
-from collections import Counter
+import pickle
+from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta, timezone
+from math import asin, cos, radians, sin, sqrt
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -46,6 +48,101 @@ def rows(filename, sheet):
         result.append(row)
     book.close()
     return result
+
+
+def rail_journey_key(service, origin, destination):
+    return str(service), origin, destination
+
+
+def one_yuan_fare(row):
+    return row.get("价格") in (1, "1", "1.0", "1.00")
+
+
+def track_pairs(coordinates):
+    points = [tuple(point) for point in coordinates]
+    for a, b in zip(points, points[1:]):
+        if a != b:
+            yield (a, b) if a < b else (b, a)
+
+
+def track_length_km(pair):
+    (lon_a, lat_a), (lon_b, lat_b) = ([radians(value) for value in point] for point in pair)
+    chord = sin((lat_b - lat_a) / 2) ** 2 + cos(lat_a) * cos(lat_b) * sin((lon_b - lon_a) / 2) ** 2
+    return 12742.0176 * asin(min(1, sqrt(chord)))
+
+
+def attach_unique_rail_distance(catalog):
+    routes_path = ROOT / "data" / "rail_routes_real.geojson"
+    graph_path = DATABASE / "railway_route" / "rail_network_v3.pkl"
+    if not (routes_path.exists() and graph_path.exists()):
+        print("Rail coverage unavailable: regenerate the railway routes and local graph first.")
+        return
+
+    routes = {feature["properties"]["trip_id"]: feature
+              for feature in json.loads(routes_path.read_text(encoding="utf-8"))["features"]}
+    matched_trips = []
+    for trip in catalog:
+        feature = routes.get(trip.get("routeId"))
+        if not feature:
+            continue
+        route = feature["properties"]
+        identity = route["train"], route["from"], route["to"]
+        if identity != (trip["service"], trip["origin"]["name"], trip["destination"]["name"]):
+            continue
+        if route.get("date") and trip["date"] and str(route["date"])[:10] != trip["date"]:
+            continue
+        matched_trips.append((trip, set(track_pairs(feature["geometry"]["coordinates"]))))
+
+    # Geometry also contains straight fallback links and station connectors.
+    # Count only pairs present in the OSM graph, regardless of travel direction.
+    candidates = set().union(*(pairs for _, pairs in matched_trips))
+    existing = set()
+    with graph_path.open("rb") as file:
+        graph = pickle.load(file)
+    for edge in graph["edges"]:
+        existing.update(pair for pair in track_pairs(edge["coords"]) if pair in candidates)
+
+    # Keep the same order as the achievement engine for domestic and undated trips.
+    matched_trips.sort(key=lambda item: (item[0]["date"] or "",
+                                        (item[0]["departureTime"] or "12:00") if item[0]["date"] else ""))
+    for trip, pairs in matched_trips:
+        fresh = existing.intersection(pairs)
+        existing.difference_update(fresh)
+        trip["newRailKm"] = round(sum(track_length_km(pair) for pair in sorted(fresh)), 6)
+
+
+def read_rail_lines(sheet):
+    records = sheet.iter_rows(values_only=True)
+    headers = list(next(records))
+    number_col, date_col, service_col, origin_col, destination_col, line_col = (
+        headers.index(label) for label in ("序号", "日期", "车次", "上车站", "下车站", "主要途径线路")
+    )
+    by_journey = defaultdict(list)
+    for cells in records:
+        service, origin, destination = (value(cells[i]) for i in (service_col, origin_col, destination_col))
+        if not all((service, origin, destination)):
+            continue
+        lines = tuple(name for name in map(value, cells[line_col:]) if isinstance(name, str))
+        key = rail_journey_key(service, origin, destination)
+        by_journey[key].append((value(cells[number_col]), value(cells[date_col]), lines))
+    return by_journey
+
+
+def rail_lines_for_trip(row, by_journey):
+    key = rail_journey_key(row["车次"], row["上车站"], row["下车站"])
+    candidates = by_journey.get(key, ())
+    number, day = row.get("序号"), row.get("日期")
+    same_day = [(candidate_number, lines) for candidate_number, date, lines in candidates if date == day]
+    same_number = [lines for candidate_number, lines in same_day if number is not None and candidate_number == number]
+    if same_number:
+        matches = set(same_number)
+    elif same_day:
+        matches = {lines for _, lines in same_day}
+    else:
+        # A date can be filled in on just one sheet. Require the same number and journey in that case.
+        matches = {lines for candidate_number, date, lines in candidates
+                   if number is not None and candidate_number == number and (not day or not date)}
+    return list(matches.pop()) if len(matches) == 1 else []
 
 
 def csv_lookup(filename, key):
@@ -166,6 +263,7 @@ def main():
             model_roster.append({"model": name, "rarity": level})
             if level:
                 rarity[name] = level
+    rail_lines = read_rail_lines(book["线路"])
     book.close()
     MODEL_OUTPUT.write_text(json.dumps(model_roster, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     train_rarity_totals = Counter(rarity.values())
@@ -196,10 +294,11 @@ def main():
             "service": str(row["车次"]), "operator": row.get("局属"),
             "origin": origin, "destination": destination,
             "startTerminal": row.get("始发"), "endTerminal": row.get("终到"),
+            "railLines": rail_lines_for_trip(row, rail_lines),
             "departureTime": row.get("上车时间"), "arrivalTime": row.get("下车时间"),
             "seat": row.get("座位"), "cabin": row.get("席位"),
             "durationMinutes": duration_minutes(row), "distanceKm": row.get("里程"), "speedKmh": row.get("速度"),
-            "model": model, "rarity": model_rarity,
+            "model": model, "vehicleNumber": row.get("车号"), "oneYuanFare": one_yuan_fare(row), "rarity": model_rarity,
             "rarityTotal": train_rarity_totals.get(model_rarity), "routeId": index,
         })
 
@@ -222,7 +321,7 @@ def main():
             "departureTime": row.get("上车时间"), "arrivalTime": row.get("下车时间"),
             "seat": None, "cabin": None,
             "durationMinutes": duration_minutes(row), "distanceKm": row.get("里程"), "speedKmh": row.get("速度"),
-            "model": row.get("车型"), "rarity": None, "routeId": None,
+            "model": row.get("车型"), "oneYuanFare": one_yuan_fare(row), "rarity": None, "routeId": None,
         })
 
     for index, row in enumerate(rows("飞机乘坐记录.xlsx", "Sheet1"), 1):
@@ -246,6 +345,10 @@ def main():
             "departureTime": row.get("起飞时间"), "arrivalTime": row.get("降落时间"),
             "durationMinutes": duration_minutes(row), "distanceKm": row.get("飞行距离"),
             "seat": row.get("座位号"), "cabin": row.get("席位"),
+            "oneYuanFare": one_yuan_fare(row),
+            "flightStatus": [
+                status for status in ("返航", "备降") if status in str(row.get("备注") or "")
+            ],
             "model": row.get("机型"),
             "rarity": plane_rarity.get(row.get("type")), "registration": row.get("飞机编号"),
         })
@@ -257,6 +360,7 @@ def main():
         row["date"] or "",
         row["sourceNumber"] if row["date"] is None and isinstance(row["sourceNumber"], (int, float)) else float("inf"),
     ))
+    attach_unique_rail_distance(catalog)
     OUTPUT.write_text(json.dumps(catalog, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"Wrote {len(catalog)} trips to {OUTPUT}")
 
