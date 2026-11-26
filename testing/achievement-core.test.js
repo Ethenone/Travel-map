@@ -65,9 +65,41 @@ assert.deepEqual(awardTrips('足迹千里'), ['longest'], '旧纪录和低档成
 assert.deepEqual(goal('rail-longest').history.map(({threshold, count}) => [threshold, count]), [[500, 3]]);
 assert.deepEqual(goal('rail-fastest').history.map(({threshold, count}) => [threshold, count]),
   [[200, 2], [100, 3], [0, 4]], '速度记录计入每个已达阈值，达标临界值计入，零速记录跳过');
+assert.equal(goal('rail-slowest').value, '50 km/h');
+assert.deepEqual(awardTrips('龟速爬行'), ['after-transfer']);
+const slowTrips = [60, 40, 20, 10, 9, 9, 0, null].map((speedKmh, index) =>
+  train(`slow-${index}`, `2025-04-0${index + 1}`, shanghai, terminal, {speedKmh}));
+const slowest = records => achievements.build(records).atlas.find(item => item.id === 'rail-slowest');
+assert.equal(slowest(slowTrips.slice(0, 1)).lit, false, '60 km/h 恰好等于首档边界');
+assert.equal(slowest(slowTrips.slice(0, 4)).history[0].threshold, 40, '10 km/h 未达到严格小于 10 的档位');
+const slowRecord = slowest(slowTrips);
+assert.equal(slowRecord.best.event.tripId, 'slow-4', '最低速度并列时取最早的行程，忽略零速和缺失值');
+assert.deepEqual(slowRecord.history.map(({detail, count}) => [detail, count]),
+  [['< 20 km/h', 3], ['< 40 km/h', 4], ['< 60 km/h', 5]], '按严格小于分别统计各档累计次数');
 assert.deepEqual(awardTrips('遍历八方'), ['first', 'longest'], '走过的重复轨道不增加进度');
 assert.deepEqual(goal('rail-coverage').history.map(item => item.threshold), [500, 100]);
-assert.deepEqual(goal('rail-coverage').history[0].related.map(event => event.tripId), ['first', 'longest']);
+assert.deepEqual(goal('rail-coverage').history.map(item => item.event.tripId), ['longest', 'first']);
+assert.ok(goal('rail-coverage').history.every(item => !item.related), '每档只保留跨过门槛的行程');
+assert.deepEqual(goal('rail-coverage').progress.points.map(({date, value}) => [date, value]),
+  [['2025-03-01', 100], ['2025-03-03', 500]], '折线保留每次累计进度变化');
+const lineNames = Array.from({length: 26}, (_, index) => `线路 ${index + 1}`);
+const railLineTrips = [
+  train('more-lines', '2025-06-03', shanghai, terminal, {railLines: [lineNames[4], ...lineNames.slice(5)]}),
+  train('return-lines', '2025-06-02', terminal, shanghai, {railLines: [` ${lineNames[0]} `, lineNames[1]]}),
+  train('first-lines', '2025-06-01', shanghai, terminal, {railLines: [...lineNames.slice(0, 5), lineNames[0], '']}),
+];
+const railLineResult = achievements.build(railLineTrips);
+const railLineGoal = railLineResult.atlas.find(item => item.id === 'rail-lines');
+assert.equal(railLineGoal.value, '26 条线路', '同一线路重复乘坐或列出多次均只计一次');
+assert.equal(railLineGoal.page, 'rail-lines');
+assert.equal(achievements.nextMilestone('rail-lines', 26), 30);
+const firstRailLine = railLineResult.entries['rail-lines'].find(item => item.name === lineNames[0]);
+assert.equal(firstRailLine.count, 2, '图鉴记录每条线路的乘坐次数');
+assert.deepEqual(firstRailLine.trips.map(event => event.tripId), ['first-lines', 'return-lines'],
+  '图鉴保留往返行程，同一段行程中重复列出线路只计一次');
+assert.deepEqual(railLineGoal.history.map(({threshold}) => threshold), [25, 20, 15, 10, 5]);
+assert.deepEqual(railLineResult.unlocked.filter(item => item.category === 'rail-lines').map(item => [item.tripId, item.threshold]),
+  [['first-lines', 5], ['more-lines', 25]], '按行程时间解锁档位，重复行程不触发里程碑');
 assert.deepEqual(awardTrips('似曾相识'), ['second', 'before-transfer']);
 assert.deepEqual(goal('same-journey').serviceHistory.map(group => [group.service, group.trips.map(event => event.tripId)]),
   [['G100', ['before-transfer', 'second', 'first']]], '同车次合并首次和重复次数，单独一次的逆向行程不进入列表');
@@ -84,6 +116,45 @@ assert.equal(atlas.counts.country, 2, '中国预置，其后回国不增加国�
 assert.equal(atlas.entries.country.find(entry => entry.name === '中国').count, 2, '回国只增加打卡次数');
 assert.deepEqual(awardTrips('国家巡礼'), ['diversion']);
 assert.deepEqual(goal('seat-grid').items.filter(item => item.count).map(item => item.name), ['第 18 排', 'F 座']);
+
+const lanxi = place('兰溪', '兰溪');
+const foshan = place('佛山', '佛山');
+const songjiang = place('松江', '上海');
+const changzhi = place('长治', '长治');
+const yueshan = place('月山', '焦作');
+const stationAwards = achievements.build([
+  train('old-foshan', null, shanghai, foshan, {service: 'Z385'}),
+  train('old-foshan-departure', null, foshan, shanghai, {service: 'Z386'}),
+  train('new-foshan', '2026-07-02', shanghai, foshan),
+  train('old-songjiang', '2024-05-12', shanghai, songjiang),
+  train('two-forgotten-stations', '2024-05-13', songjiang, place('嘉善', '嘉兴')),
+  train('shanghai-songjiang', '2025-04-01', shanghai, place('上海松江', '上海')),
+  train('lanxi-departure', '2025-04-01', lanxi, shanghai, {departureTime: '07:08'}),
+  train('lanxi-arrival', '2025-04-02', shanghai, lanxi, {arrivalTime: '18:31'}),
+  train('two-lonely-stations', '2026-11-24', changzhi, yueshan),
+], [], {maxDailyTrains: {兰溪: 2, 长治: 2, 月山: 2, 上海虹桥: 3, 嘉善: null}});
+const stationHistory = id => stationAwards.atlas.find(item => item.id === id).history;
+assert.deepEqual(stationHistory('forgotten-corners').map(({event}) => event.tripId),
+  ['two-forgotten-stations', 'old-songjiang', 'old-foshan-departure', 'old-foshan'], '检查两端并区分新旧车站');
+assert.match(stationHistory('forgotten-corners')[0].detail, /原松江站.*嘉善/);
+assert.deepEqual(stationHistory('lonely-stations').map(({event}) => [event.tripId, event.when.time]),
+  [['two-lonely-stations', null], ['lanxi-arrival', '18:31'], ['lanxi-departure', '07:08']], '只统计有班次且每日最多 2 趟的站');
+assert.match(stationHistory('lonely-stations')[0].detail, /长治.*月山/);
+
+const taihangGoal = trips => achievements.build(trips).atlas.find(item => item.id === 'taihang-passes');
+const excluded = train('excluded-boundaries', '2026-11-01', place('榆次', '晋中'), place('石家庄', '石家庄'),
+  {railStops: ['榆次', '太原', '石家庄', '下花园北']});
+const through = train('through-stations', '2026-11-02', place('太原', '太原'), place('石家庄', '石家庄'),
+  {railStops: ['太原东', '阳泉北', '井陉北']});
+assert.equal(taihangGoal([excluded]).value, '0 / 8', '排除指定端点及区间外车站');
+assert.equal(taihangGoal([excluded, through]).items.find(item => item.name === '井陉').count, 1, '途经多座站只打卡一次');
+const completedTaihang = taihangGoal([through,
+  ...['济源', '月山', '壶关', '磁山', '涞源', '灵丘', '怀来'].map((name, index) =>
+    train(`pass-${index}`, `2026-11-1${index}`, place(name, name), shanghai)),
+]);
+assert.equal(completedTaihang.value, '8 / 8');
+assert.equal(completedTaihang.lit, true);
+assert.equal(completedTaihang.history[0].event.tripId, 'pass-6');
 
 const poles = achievements.build([
   train('domestic', '2025-04-01', place('国内甲', '甲', '中国', {coordinates: [120, 30]}),
@@ -144,4 +215,43 @@ assert.deepEqual(sleep.unlocked.filter(item => item.title === '睡眠不佳').ma
 const midnightBell = sleep.atlas.find(item => item.id === 'night');
 assert.equal(midnightBell.title, '夜半钟声');
 assert.equal(midnightBell.theme, 'fun');
+
+const fullDayTrips = achievements.build([
+  daytimeSleeper('exact-workday', '09:00', '17:00'),
+  daytimeSleeper('starts-too-late', '09:01', '17:00'),
+  daytimeSleeper('ends-too-early', '08:00', '16:59'),
+  daytimeSleeper('covers-next-day', '18:00', '17:00', {dayOffset: 1}),
+  flight('covers-in-origin-zone', '16:30', 'UTC+7', {departureTime: '09:00', arrivalDate: '2025-06-01'}),
+  flight('falls-short-in-origin-zone', '17:30', 'UTC+9', {departureTime: '09:00', arrivalDate: '2025-06-01'}),
+]);
+assert.deepEqual(fullDayTrips.unlocked.filter(item => item.title === '度日如年').map(item => item.tripId).sort(),
+  ['covers-in-origin-zone', 'covers-next-day', 'exact-workday']);
+
+const modelTrip = (id, model, vehicleNumber) =>
+  train(id, '2025-06-01', shanghai, terminal, {model, vehicleNumber});
+const rollingStock = achievements.build([
+  modelTrip('seated-deck', 'SYZ25K'), modelTrip('old-deck', 'S25K'),
+  modelTrip('jiangnan-1', 'RZ125K'), modelTrip('jiangnan-1-repeat', 'RZ125K'),
+  modelTrip('jiangnan-2', 'RZ225K'), modelTrip('jiangnan-2-repeat', 'RZ225K'),
+  modelTrip('wrong-vehicle', 'CR400BF-G', 21),
+  modelTrip('first-gauge', 'CR400BF-G', 31), modelTrip('second-gauge', 'CR400BF-G', '0051'),
+  modelTrip('third-gauge', 'CR400AF-G', '0021'),
+  modelTrip('prototype-vehicle', 'CR400BF', 305),
+  {...modelTrip('wrong-prototype-field', 'CR400AF'), service: '0207'},
+  modelTrip('prototype-af-vehicle', 'CR400AF', 207),
+  modelTrip('25dt', 'YW25DT'), modelTrip('nonsuffix', 'YW25DT2'),
+], [{model: 'CR300AF'}, {model: 'CR300AF-H'}, {model: 'CR300BF'}]);
+const stockGoal = id => rollingStock.atlas.find(item => item.id === id);
+assert.deepEqual(stockGoal('double-decker').history.map(record => record.event.tripId), ['seated-deck']);
+assert.deepEqual(stockGoal('dream-road').history.map(record => record.event.tripId), ['25dt']);
+assert.equal(stockGoal('colorful-coaches').value, '2 / 6');
+assert.equal(stockGoal('colorful-coaches').lit, false);
+assert.equal(stockGoal('first-train-jiangnan').value, '4 次 · 进阶');
+assert.deepEqual(stockGoal('first-train-jiangnan').history.filter(row => row.isUpgrade).map(row => row.event.tripId),
+  ['jiangnan-2'], '最后一项首次打卡才进阶，重复乘坐依然只计普通达成');
+assert.equal(stockGoal('variable-gauge-emu').value, '3 次 · 进阶', '同车型同车号才计入，兼容整数车号的前导零');
+assert.deepEqual(stockGoal('revival-prototypes').history.map(record => record.event.tripId),
+  ['prototype-af-vehicle', 'prototype-vehicle'], 'CR400AF 的 0207 按车号匹配');
+assert.equal(stockGoal('series-CR300A').value, '0 / 2');
+assert.equal(stockGoal('series-CR300').value, '0 / 3');
 console.log('achievement-core: OK');

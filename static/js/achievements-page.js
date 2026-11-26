@@ -2,24 +2,56 @@
   'use strict';
   const $ = selector => document.querySelector(selector);
   const api = window.TravelAchievements;
-  const state = {data: null, captions: {}, view: null, selected: null, deferredHistory: []};
+  const state = {data: null, captions: {}, view: null, selected: null, deferredHistory: [],
+    trainModels: new Map(), aircraftModels: new Map(), airlines: new Map()};
   const drawer = $('#achievementDrawer');
   const drawerBody = $('#achievementDrawerBody');
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   const safeTripLink = tripId => `TravelAtlasTrips.html?trip=${encodeURIComponent(tripId)}`;
   const displayWhen = when => `${when?.date || '日期未记录'}${when?.time ? ` · ${when.time}` : ''}${when?.zone ? ` ${when.zone}` : ''}`;
   const tier = count => count >= 100 ? 5 : count >= 50 ? 4 : count >= 25 ? 3 : count >= 10 ? 2 : count >= 5 ? 1 : 0;
-  const placeLabels = {country: '国家', city: '城市', station: '车站', airport: '机场'};
+  const placeLabels = {country: '国家', city: '城市', station: '车站', airport: '机场',
+    'rail-lines': '线路', 'train-model': '车型', 'aircraft-model': '机型', airline: '航司'};
   const labelOf = key => placeLabels[key];
+  const rarityClasses = {普通: 'common', 稀有: 'rare', 史诗: 'epic', 传说: 'legendary'};
+  const shareFormat = new Intl.NumberFormat('zh-CN', {style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const trainModelRarity = row => {
+    const model = state.trainModels.get(row.name);
+    if (!model) return '';
+    const label = model.rarity ? `<span class="model-rarity-badge ${rarityClasses[model.rarity] || ''}">${escapeHtml(model.rarity)}</span>` : '';
+    const share = Number.isFinite(model.survivalShare) ? `<span class="meta">现存比例 ${shareFormat.format(model.survivalShare)}</span>` : '';
+    return label || share ? `<div class="model-rarity">${label}${share}</div>` : '';
+  };
+  const englishName = (category, row) => {
+    if (category === 'city') return row.place?.cityEn;
+    if (category === 'airline') return state.airlines.get(row.name)?.airlineEn;
+    return row.place?.nameEn;
+  };
   const categoryMeta = (category, row) => {
     const place = row.place || {};
-    if (category === 'country') return '';
     if (category === 'city') return [place.country, place.province].filter(Boolean).join(' · ');
     if (category === 'station') return [place.province, place.city].filter(Boolean).join(' · ');
-    return [place.code, place.city, place.country].filter(Boolean).join(' · ');
+    if (category === 'airport') return [place.code, place.city, place.country].filter(Boolean).join(' · ');
+    if (category === 'airline') {
+      const airline = state.airlines.get(row.name);
+      return [airline?.airlineCode, airline?.airlineCountry, airline?.alliance].filter(Boolean).join(' · ');
+    }
+    if (category === 'aircraft-model') {
+      const aircraft = state.aircraftModels.get(row.name);
+      return [aircraft?.aircraftType && `机型系列 ${aircraft.aircraftType}`,
+        aircraft?.aircraftCompany && `制造商 ${aircraft.aircraftCompany}`].filter(Boolean).join(' · ');
+    }
+    return '';
+  };
+  const airlineDetails = airline => {
+    if (!airline) return '';
+    const logo = airline.allianceLogo ? `<img class="alliance-logo" src="${escapeHtml(airline.allianceLogo)}" alt="" loading="lazy">` : '';
+    return `${airline.airlineCountry ? `<span class="meta">${escapeHtml(airline.airlineCountry)}</span>` : ''}
+      ${airline.alliance ? `<span class="meta airline-alliance">${logo}<span>${escapeHtml(airline.alliance)}</span></span>` : ''}`;
   };
   const nextThreshold = category => api.nextMilestone(category, state.data.counts[category]);
   const seriesHref = (theme, id) => `#series/${theme}${id ? `/${encodeURIComponent(id)}` : ''}`;
+  const railLineHref = key => `#rail-lines/${encodeURIComponent(key)}`;
   const isTheme = key => Object.hasOwn(api.themes, key);
   const seriesItems = key => state.data.atlas.filter(item => item.theme === key);
   const litCount = items => items.filter(item => item.lit).length;
@@ -38,17 +70,17 @@
     </div>`;
   }
 
-  function tripHistoryLine(event, result) {
+  function tripHistoryLine(event, result, id) {
     const {trip} = event;
     const departureDate = trip.departureDate || trip.date;
     const arrivalDate = trip.arrivalDate || trip.date;
     const achievementDay = event.when?.date;
-    return `<li class="drawer-trip">
+    return `<li class="drawer-trip"${id ? ` id="${escapeHtml(id)}" tabindex="-1"` : ''}>
       <div class="drawer-trip-head">
         <div>
           ${result ? `<strong class="drawer-trip-result">${escapeHtml(result)}</strong>` : ''}
           <span class="drawer-trip-service">${trip.mode === 'train' ? '车次' : '航班号'} ${escapeHtml(trip.service || '未记录')}</span>
-          ${achievementDay && achievementDay !== departureDate && achievementDay !== arrivalDate
+          ${id || (achievementDay && achievementDay !== departureDate && achievementDay !== arrivalDate)
             ? `<small>达成时间 · ${escapeHtml(displayWhen(event.when))}</small>` : ''}
         </div>
         ${awardLink(event)}
@@ -108,16 +140,57 @@
         extra = moreHistory(earlier, renderLine, unit, compact);
       }
     }
-    return `<section class="drawer-section"><h3>${item.type === 'highest' ? '其他档位' : '达成记录'}</h3>
+    const isRecord = item.type === 'highest' || item.type === 'lowest';
+    return `<section class="drawer-section"><h3>${isRecord ? '其他档位' : '达成记录'}</h3>
       <ul class="atlas-history">${visible.map(renderLine).join('')}</ul>${extra}</section>`;
   }
 
   function achievementBody(item, compact = false) {
-    const renderLine = compact ? compactHistoryLine : historyLine;
+    const renderLine = compact ? compactHistoryLine : (entry, index) => item.progress && entry.event?.trip
+      ? tripHistoryLine(entry.event, entry.detail, milestoneId(item, index)) : historyLine(entry);
     const collection = item.items?.length ? `<section class="drawer-section"><h3>收集进度</h3><ul class="atlas-collection">${item.items.map(entry =>
-      `<li class="${entry.count ? 'collected' : ''}"><span>${escapeHtml(entry.name)}</span><small>${entry.count} 次${entry.extra ? ` · ${escapeHtml(entry.extra)}` : ''}</small></li>`).join('')}</ul></section>` : '';
-    const best = item.best ? `<section class="drawer-section"><h3>最高纪录</h3><ul class="atlas-history">${renderLine(item.best)}</ul></section>` : '';
+      `<li class="${entry.count ? 'collected' : ''}"><span>${escapeHtml(entry.name)}${entry.description ? `<span class="collection-item-description">${escapeHtml(entry.description)}</span>` : ''}</span><small>${entry.count} 次${entry.extra ? ` · ${escapeHtml(entry.extra)}` : ''}</small></li>`).join('')}</ul></section>` : '';
+    const best = item.best ? `<section class="drawer-section"><h3>${item.type === 'lowest' ? '最低纪录' : '最高纪录'}</h3><ul class="atlas-history">${renderLine(item.best)}</ul></section>` : '';
     return best + achievementHistory(item, renderLine, compact) + collection;
+  }
+
+  const milestoneId = (item, index) => `milestone-${item.id}-${index}`;
+
+  function progressChart(item) {
+    if (!item.progress?.points.length && !item.history.length) return '';
+    const {initial, points, unit} = item.progress;
+    const number = new Intl.NumberFormat('zh-CN', {maximumFractionDigits: 1});
+    const shortValue = amount => unit === 'elapsed' ? `${number.format(amount / 1440)} 天` : `${number.format(amount)} ${unit}`;
+    const firstDated = points.findIndex(point => Number.isFinite(point.stamp));
+    let chart = '';
+    if (firstDated >= 0) {
+      const dated = points.slice(firstDated);
+      const first = dated[0];
+      const last = dated.at(-1);
+      const baseline = points[firstDated - 1]?.value ?? initial;
+      const maximum = Math.max(last.value, 1);
+      const x = stamp => first.stamp === last.stamp ? 360 : 14 + 372 * (stamp - first.stamp) / (last.stamp - first.stamp);
+      const y = value => 111 - 101 * value / maximum;
+      const path = `M 14 ${y(baseline)} ${dated.map(point => `H ${x(point.stamp)} V ${y(point.value)}`).join(' ')} H 386`;
+      const valuesByStamp = new Map(dated.map(point => [point.stamp, point.value]));
+      const markers = item.history.map(entry => {
+        const stamp = entry.event?.stamp;
+        if (!valuesByStamp.has(stamp)) return '';
+        const value = entry.threshold ?? valuesByStamp.get(stamp);
+        return `<circle cx="${x(stamp)}" cy="${y(value)}" r="3.4"><title>${escapeHtml(`${entry.detail} · ${displayWhen(entry.event.when)}`)}</title></circle>`;
+      }).join('');
+      chart = `<div class="progress-plot"><div class="progress-plot-row"><div class="progress-scale" aria-hidden="true"><span>${escapeHtml(shortValue(last.value))}</span><span>0</span></div>
+        <div class="progress-frame"><svg viewBox="0 0 400 121" role="img" aria-label="${escapeHtml(`${first.date} 至 ${last.date}，累计至 ${item.value}`)}">
+        <path class="progress-grid" d="M 14 10 H 386 M 14 60.5 H 386 M 14 111 H 386"/>
+        <path class="progress-line" d="${path}"/>${markers}</svg>
+        <div class="progress-axis"><span>${escapeHtml(first.date)}</span><span>${escapeHtml(first.date === last.date ? '' : last.date)}</span></div></div></div>
+        ${firstDated ? `<p class="progress-undated">未记录日期的累计进度 · ${escapeHtml(shortValue(baseline))}</p>` : ''}</div>`;
+    }
+    const tiers = item.history.map((entry, index) => {
+      const label = `<strong>${escapeHtml(entry.detail)}</strong><span>${escapeHtml(entry.event ? displayWhen(entry.event.when) : '初始进度')}</span>`;
+      return entry.event?.trip ? `<button type="button" data-milestone="${escapeHtml(milestoneId(item, index))}">${label}</button>` : `<div>${label}</div>`;
+    }).reverse().join('');
+    return `<section class="drawer-section progress-section"><h3>累计趋势</h3>${chart}${tiers ? `<div class="progress-milestones">${tiers}</div>` : ''}</section>`;
   }
 
   function serviceHistory(item, compact) {
@@ -191,7 +264,7 @@
     </section>`;
   }
 
-  const summaryLabels = {cumulative: '当前进度', highest: '最高成绩', achieved: '达成次数', collection: '收集进度'};
+  const summaryLabels = {cumulative: '当前进度', highest: '最高成绩', lowest: '最低速度', achieved: '达成次数', collection: '收集进度'};
 
   function renderDrawer(item) {
     if (!item) {
@@ -214,7 +287,21 @@
       </div>
       <section class="drawer-section"><h3>达成条件</h3><p>${escapeHtml(item.description)}</p></section>
       ${item.page ? `<a class="drawer-place-link" href="#${item.page}">查看打卡列表 <span aria-hidden="true">↗</span></a>` : ''}
+      ${item.progress ? progressChart(item) : ''}
       ${achievementBody(item)}`;
+    if (!drawer.open) drawer.showModal();
+    drawer.scrollTop = 0;
+  }
+
+  function renderRailLineDrawer(line) {
+    const selection = railLineHref(line.key);
+    if (drawer.open && state.selected === selection) return;
+    state.selected = selection;
+    drawer.className = 'achievement-drawer theme-geography';
+    $('#achievementDrawerTheme').textContent = api.categories['rail-lines'].title;
+    $('#achievementDrawerTitle').textContent = line.name;
+    drawerBody.innerHTML = `<section class="drawer-section rail-line-trips"><h3>全部行程 · ${line.count} 段</h3>
+      <ul class="atlas-history">${line.trips.slice().reverse().map(event => tripHistoryLine(event)).join('')}</ul></section>`;
     if (!drawer.open) drawer.showModal();
     drawer.scrollTop = 0;
   }
@@ -227,22 +314,48 @@
     list.innerHTML = rows.map(render).join('');
   }, true);
 
+  drawerBody.addEventListener('click', ({target}) => {
+    const button = target.closest('[data-milestone]');
+    const entry = button && document.getElementById(button.dataset.milestone);
+    if (!entry) return;
+    entry.focus({preventScroll: true});
+    entry.scrollIntoView({block: 'center'});
+  });
+
   function renderPlaceRows(category) {
     const query = $('#placeSearch').value.normalize('NFKC').trim().toLowerCase();
     const sort = $('#placeSort').value;
-    const rows = state.data.entries[category].filter(row => `${row.name} ${categoryMeta(category, row)}`.normalize('NFKC').toLowerCase().includes(query));
+    const rows = state.data.entries[category].filter(row => `${row.name} ${englishName(category, row) || ''} ${categoryMeta(category, row)}`.normalize('NFKC').toLowerCase().includes(query));
     if (sort === 'visits') rows.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh-CN'));
     else if (sort === 'name') rows.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
     else rows.sort((a, b) => a.stamp - b.stamp || a.order - b.order);
     $('#placeResult').textContent = `显示 ${rows.length} / ${state.data.counts[category]} ${api.categories[category].unit}`;
-    $('#placeCards').innerHTML = rows.length ? rows.map(row => `<article class="place-card tier-${tier(row.count)}"><div class="place-top"><span class="kind">${labelOf(category)}</span><span class="count">${row.count} 次打卡</span></div><h3>${escapeHtml(row.name)}</h3><span class="meta">${escapeHtml(categoryMeta(category, row))}</span><span class="first">首次打卡 · ${escapeHtml(displayWhen(row.when))}</span>${row.tripId ? `<a href="${safeTripLink(row.tripId)}">查看首次行程 <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>` : ''}</article>`).join('') : '<div class="empty">没有匹配的打卡地点。</div>';
+    $('#placeCards').innerHTML = rows.length ? rows.map(row => {
+      if (category === 'rail-lines') {
+        return `<a class="place-card rail-line-card tier-${tier(row.count)}" href="${railLineHref(row.key)}" aria-haspopup="dialog">
+          <div class="place-top"><span class="kind">线路</span><span class="count">${row.count} 段行程</span></div>
+          <h3>${escapeHtml(row.name)}</h3><span class="first">首次打卡 · ${escapeHtml(displayWhen(row.when))}</span>
+          <span class="rail-line-card-action">查看全部行程 <span aria-hidden="true">↗</span></span></a>`;
+      }
+      const english = englishName(category, row);
+      const meta = categoryMeta(category, row);
+      const airline = category === 'airline' ? state.airlines.get(row.name) : null;
+      const code = airline?.airlineCode ? `<span class="airline-code">${escapeHtml(airline.airlineCode)}</span>` : '';
+      const heading = `<h3>${escapeHtml(row.name)}${code}</h3>${english && english !== row.name ? `<span class="place-english" lang="en">${escapeHtml(english)}</span>` : ''}`;
+      return `<article class="place-card tier-${tier(row.count)}"><div class="place-top"><span class="kind">${labelOf(category)}</span><span class="count">${row.count} 次打卡</span></div>
+        ${airline?.logo ? `<div class="airline-card-heading"><img class="airline-card-logo" src="${escapeHtml(airline.logo)}" alt="" loading="lazy"><div>${heading}</div></div>` : heading}
+        ${category === 'train-model' ? trainModelRarity(row) : ''}
+        ${category === 'airline' ? airlineDetails(airline) : meta ? `<span class="meta">${escapeHtml(meta)}</span>` : ''}
+        <span class="first">首次打卡 · ${escapeHtml(displayWhen(row.when))}</span>
+        ${row.tripId ? `<a href="${safeTripLink(row.tripId)}">查看首次行程 <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>` : ''}</article>`;
+    }).join('') : '<div class="empty">没有匹配的打卡记录。</div>';
   }
 
   function renderPlaces(category) {
     const {counts} = state.data;
-    const title = category === 'station' ? '火车站' : category === 'airport' ? '机场' : api.categories[category].title;
+    const title = category === 'station' ? '火车站' : api.categories[category].title;
     const next = nextThreshold(category);
-    $('#achievementView').innerHTML = `<div class="place-head"><div><span class="eyebrow">PLACES VISITED / 已打卡地点</span><h2>${title}</h2><p>距离 ${next} ${api.categories[category].unit}里程碑，还差 ${next - counts[category]}。</p></div><strong class="place-total">${counts[category]}</strong></div>
+    $('#achievementView').innerHTML = `<div class="place-head"><div><h2>${title}</h2><p>距离 ${next} ${api.categories[category].unit}里程碑，还差 ${next - counts[category]}。</p></div><strong class="place-total">${counts[category]}</strong></div>
       <div class="place-tools"><label><i class="bi bi-search" aria-hidden="true"></i><input id="placeSearch" type="search" placeholder="搜索${labelOf(category)}" aria-label="搜索${labelOf(category)}" autocomplete="off"></label><select id="placeSort" aria-label="排序方式"><option value="first">按首次打卡</option><option value="visits">按打卡次数</option><option value="name">按名称</option></select></div><div class="place-legend" aria-label="打卡次数颜色门槛"><span>5 次</span><span>10 次</span><span>25 次</span><span>50 次</span><span>100 次</span></div><p class="place-result" id="placeResult"></p><div class="place-grid" id="placeCards"></div>`;
     $('#placeSearch').addEventListener('input', () => renderPlaceRows(category));
     $('#placeSort').addEventListener('change', () => renderPlaceRows(category));
@@ -251,6 +364,13 @@
 
   function readRoute() {
     const [page, theme, id] = location.hash.slice(1).split('/');
+    if (page === 'rail-lines' && theme) {
+      try {
+        return {view: page, lineKey: decodeURIComponent(theme)};
+      } catch {
+        return {view: page};
+      }
+    }
     if (page === 'series' && isTheme(theme)) {
       try {
         return {view: theme, id: id ? decodeURIComponent(id) : null};
@@ -262,7 +382,7 @@
   }
 
   function syncRoute() {
-    const {view, id} = readRoute();
+    const {view, id, lineKey} = readRoute();
     const series = isTheme(view);
     if (view !== state.view) {
       const activeTab = series ? 'overview' : view;
@@ -278,6 +398,11 @@
       else if (view === 'overview') renderOverview();
       else renderPlaces(view);
     }
+    const line = lineKey && state.data.entries['rail-lines'].find(entry => entry.key === lineKey);
+    if (line) {
+      renderRailLineDrawer(line);
+      return;
+    }
     const item = series && id ? seriesItems(view).find(achievement => achievement.id === id) : null;
     renderDrawer(item);
   }
@@ -286,13 +411,13 @@
     if (history.state?.openedFromAchievementCard) {
       history.back();
     } else {
-      history.replaceState(null, '', seriesHref(state.view));
+      history.replaceState(null, '', state.view === 'rail-lines' ? '#rail-lines' : seriesHref(state.view));
       syncRoute();
     }
   }
 
   $('#achievementView').addEventListener('click', event => {
-    const card = event.target.closest('.series-card');
+    const card = event.target.closest('.series-card, .rail-line-card');
     if (!card || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     history.pushState({openedFromAchievementCard: true}, '', card.getAttribute('href'));
@@ -326,8 +451,19 @@
     fetch('data/trip_catalog.json').then(response => response.ok ? response.json() : Promise.reject(Error('行程数据读取失败'))),
     fetch('data/train_model_roster.json').then(response => response.ok ? response.json() : Promise.reject(Error('车型列表读取失败'))),
     fetch('data/achievement_captions.json').then(response => response.ok ? response.json() : {}).catch(() => ({})),
-  ]).then(([trips, roster, captions]) => {
-    state.data = api.build(trips, roster);
+    fetch('data/rail_station_services.json').then(response => response.ok ? response.json() : {}).catch(() => ({})),
+  ]).then(([trips, roster, captions, stationServices]) => {
+    const domesticModels = new Set(trips.filter(trip => trip.id.startsWith('cn-rail-') && trip.model)
+      .map(trip => String(trip.model).trim()));
+    state.trainModels = new Map(roster.filter(row => domesticModels.has(row.model)).map(row => [row.model, row]));
+    for (const trip of trips) {
+      if (trip.mode !== 'air') continue;
+      if (trip.airline) state.airlines.set(String(trip.airline).trim(), trip);
+      if (!trip.model || !(trip.aircraftType || trip.aircraftCompany)) continue;
+      const name = String(trip.model).trim();
+      if (!state.aircraftModels.has(name)) state.aircraftModels.set(name, trip);
+    }
+    state.data = api.build(trips, roster, stationServices);
     state.captions = captions;
     $('#unlockedCount').textContent = state.data.atlas.filter(item => item.lit).length;
     $('#atlasCount').textContent = `${state.data.atlas.length} 项成就`;

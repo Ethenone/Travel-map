@@ -69,7 +69,7 @@
 
     function loadRailway() {
         if (!railwayRequest) {
-            railwayRequest = fetch('../data/rail_routes_real.geojson?v=maci-stops-1')
+            railwayRequest = fetch('../data/rail_routes_real.geojson?v=jiaozuoxi-1')
                 .then(response => {
                     if (!response.ok) throw new Error('铁路轨迹加载失败');
                     return response.json();

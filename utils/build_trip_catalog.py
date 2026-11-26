@@ -13,10 +13,13 @@ from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta, timezone
 from math import asin, cos, radians, sin, sqrt
 from pathlib import Path
+from zipfile import BadZipFile
 from zoneinfo import ZoneInfo
 
 from openpyxl import load_workbook
+from pypinyin import lazy_pinyin
 from timezonefinder import TimezoneFinder
+from update_rail_station_services import refresh_station_services
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,6 +27,38 @@ DATABASE = ROOT.parent / "database"
 OUTPUT = ROOT / "data" / "trip_catalog.json"
 MODEL_OUTPUT = ROOT / "data" / "train_model_roster.json"
 TIMEZONES = TimezoneFinder(in_memory=True)
+CITY_ENGLISH_NAMES = {
+    "六安": "Lu'an", "厦门": "Xiamen", "乌兰察布": "Ulanqab", "呼和浩特": "Hohhot",
+    "香港": "Hong Kong", "香港特别行政区": "Hong Kong", "澳门": "Macao", "澳门特别行政区": "Macao",
+    "台北": "Taipei", "新加坡": "Singapore", "吉隆坡": "Kuala Lumpur", "亚庇": "Kota Kinabalu",
+    "大阪": "Osaka", "白滨": "Shirahama", "太地": "Taiji", "京都": "Kyoto", "东京": "Tokyo",
+    "首尔": "Seoul", "清州": "Cheongju", "洛杉矶": "Los Angeles", "休斯敦": "Houston",
+    "亚特兰大": "Atlanta", "奥兰多": "Orlando", "达拉斯": "Dallas", "夏洛特": "Charlotte",
+    "阿布扎比": "Abu Dhabi", "曼谷": "Bangkok",
+}
+
+
+def english_city_name(place):
+    name = (place.get("city") or "").strip().removesuffix("市")
+    if not name:
+        return None
+    if name in CITY_ENGLISH_NAMES:
+        return CITY_ENGLISH_NAMES[name]
+    if name.isascii():
+        return name
+    if place.get("country") in {"中国", "China"}:
+        syllables = lazy_pinyin(name)
+        return (syllables[0] + "".join(("'" if syllable[0] in "aeo" else "") + syllable
+                                      for syllable in syllables[1:])).capitalize()
+    return None
+
+
+def city_english_key(place):
+    name = (place.get("city") or "").strip().removesuffix("市")
+    country = place.get("country")
+    if name in {"香港", "香港特别行政区"}:
+        return "中国", "香港"
+    return ("中国" if country in {"China", "Hong Kong (China)"} else country), name
 
 
 def value(item):
@@ -38,8 +73,11 @@ def value(item):
     return item
 
 
-def rows(filename, sheet):
+def rows(filename, sheet, *, optional=False):
     book = load_workbook(DATABASE / filename, read_only=True, data_only=True)
+    if optional and sheet not in book.sheetnames:
+        book.close()
+        return []
     iterator = book[sheet].iter_rows(values_only=True)
     headers = list(next(iterator))
     result = []
@@ -111,38 +149,52 @@ def attach_unique_rail_distance(catalog):
         trip["newRailKm"] = round(sum(track_length_km(pair) for pair in sorted(fresh)), 6)
 
 
-def read_rail_lines(sheet):
+def read_rail_details(sheet, first_detail):
     records = sheet.iter_rows(values_only=True)
     headers = list(next(records))
-    number_col, date_col, service_col, origin_col, destination_col, line_col = (
-        headers.index(label) for label in ("序号", "日期", "车次", "上车站", "下车站", "主要途径线路")
+    number_col, date_col, service_col, origin_col, destination_col, detail_col = (
+        headers.index(label) for label in ("序号", "日期", "车次", "上车站", "下车站", first_detail)
     )
     by_journey = defaultdict(list)
     for cells in records:
         service, origin, destination = (value(cells[i]) for i in (service_col, origin_col, destination_col))
         if not all((service, origin, destination)):
             continue
-        lines = tuple(name for name in map(value, cells[line_col:]) if isinstance(name, str))
+        details = tuple(name for name in map(value, cells[detail_col:]) if isinstance(name, str))
         key = rail_journey_key(service, origin, destination)
-        by_journey[key].append((value(cells[number_col]), value(cells[date_col]), lines))
+        by_journey[key].append((value(cells[number_col]), value(cells[date_col]), details))
     return by_journey
 
 
-def rail_lines_for_trip(row, by_journey):
+def rail_details_for_trip(row, by_journey):
     key = rail_journey_key(row["车次"], row["上车站"], row["下车站"])
     candidates = by_journey.get(key, ())
     number, day = row.get("序号"), row.get("日期")
-    same_day = [(candidate_number, lines) for candidate_number, date, lines in candidates if date == day]
-    same_number = [lines for candidate_number, lines in same_day if number is not None and candidate_number == number]
+    same_day = [(candidate_number, details) for candidate_number, date, details in candidates if date == day]
+    same_number = [details for candidate_number, details in same_day if number is not None and candidate_number == number]
     if same_number:
         matches = set(same_number)
     elif same_day:
-        matches = {lines for _, lines in same_day}
+        matches = {details for _, details in same_day}
     else:
         # A date can be filled in on just one sheet. Require the same number and journey in that case.
-        matches = {lines for candidate_number, date, lines in candidates
+        matches = {details for candidate_number, date, details in candidates
                    if number is not None and candidate_number == number and (not day or not date)}
     return list(matches.pop()) if len(matches) == 1 else []
+
+
+def rail_stops_for_trip(row, by_journey):
+    stops = rail_details_for_trip(row, by_journey)
+    origin, destination = row["上车站"], row["下车站"]
+    if not stops or (stops[0], stops[-1]) == (origin, destination):
+        return stops
+    # Some rows include stations before boarding or after alighting.
+    if origin in stops and destination in stops:
+        start = stops.index(origin)
+        end = len(stops) - 1 - stops[::-1].index(destination)
+        if start < end:
+            return stops[start:end + 1]
+    return []
 
 
 def csv_lookup(filename, key):
@@ -165,7 +217,7 @@ def station(name, city=None, country=None, foreign=None):
     record = (foreign or {}).get(name) or STATIONS.get(name) or {}
     point = coordinates(record, "lon", "lat") if foreign else coordinates(record)
     zone = TIMEZONES.timezone_at(lng=point[0], lat=point[1]) if point else None
-    return {
+    place = {
         "name": name,
         "country": country or ("中国" if name in STATIONS else None),
         "province": record.get("省"),
@@ -173,6 +225,9 @@ def station(name, city=None, country=None, foreign=None):
         "timezone": zone,
         "coordinates": point,
     }
+    if record.get("车站（英语）"):
+        place["nameEn"] = record["车站（英语）"]
+    return place
 
 
 def duration_minutes(row):
@@ -254,21 +309,24 @@ def main():
     for line in book["车型"].iter_rows(min_row=2, values_only=True):
         if line[0] and len(line) > 3 and isinstance(line[3], str):
             rarity[str(line[0]).strip()] = line[3].strip()
-    # Column D of 车型列表 contains the manually assigned rarity.
+    # Columns C and D of 车型列表 contain the surviving share and assigned rarity.
     model_roster = []
     for line in book["车型列表"].iter_rows(min_row=2, values_only=True):
         if line[0] and isinstance(line[0], str):
             name = line[0].strip()
             level = line[3].strip() if len(line) > 3 and isinstance(line[3], str) else None
-            model_roster.append({"model": name, "rarity": level})
+            model_roster.append({"model": name, "rarity": level, "survivalShare": value(line[2])})
             if level:
                 rarity[name] = level
-    rail_lines = read_rail_lines(book["线路"])
+    rail_lines = read_rail_details(book["线路"], "主要途径线路")
+    rail_stops = read_rail_details(book["1"], "路线") if "1" in book.sheetnames else {}
     book.close()
     MODEL_OUTPUT.write_text(json.dumps(model_roster, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     train_rarity_totals = Counter(rarity.values())
 
-    plane_rarity = {record["type"]: record.get("rarity") for record in rows("飞机乘坐记录.xlsx", "type") if record.get("type")}
+    plane_types = {record["type"]: record for record in rows("飞机乘坐记录.xlsx", "type") if record.get("type")}
+    airport_names = {record["iata"]: record["name"] for record in rows("飞机乘坐记录.xlsx", "airports", optional=True)
+                     if record.get("iata") and record.get("name")}
     foreign_stations = {}
     for record in rows("境外铁路乘坐记录.xlsx", "车站位置"):
         if record.get("车站"):
@@ -294,9 +352,11 @@ def main():
             "service": str(row["车次"]), "operator": row.get("局属"),
             "origin": origin, "destination": destination,
             "startTerminal": row.get("始发"), "endTerminal": row.get("终到"),
-            "railLines": rail_lines_for_trip(row, rail_lines),
+            "railLines": rail_details_for_trip(row, rail_lines),
+            "railStops": rail_stops_for_trip(row, rail_stops),
             "departureTime": row.get("上车时间"), "arrivalTime": row.get("下车时间"),
             "seat": row.get("座位"), "cabin": row.get("席位"),
+            "fareCny": row.get("价格"),
             "durationMinutes": duration_minutes(row), "distanceKm": row.get("里程"), "speedKmh": row.get("速度"),
             "model": model, "vehicleNumber": row.get("车号"), "oneYuanFare": one_yuan_fare(row), "rarity": model_rarity,
             "rarityTotal": train_rarity_totals.get(model_rarity), "routeId": index,
@@ -307,6 +367,8 @@ def main():
             continue
         origin = station(row["上车站"], row.get("上车城市"), row.get("上车国家"), foreign_stations)
         destination = station(row["下车站"], row.get("下车城市"), row.get("下车国家"), foreign_stations)
+        origin["cityEn"] = row.get("上车城市（英语）")
+        destination["cityEn"] = row.get("下车城市（英语）")
         day_offset = inferred_day_offset(row.get("日期"), row.get("上车时间"), row.get("下车时间"), duration_minutes(row), origin["timezone"], destination["timezone"])
         origin["utcOffset"] = utc_offset(row.get("日期"), row.get("上车时间"), origin["timezone"])
         destination["utcOffset"] = utc_offset(row.get("日期"), row.get("下车时间"), destination["timezone"], day_offset)
@@ -320,17 +382,24 @@ def main():
             "startTerminal": None, "endTerminal": None,
             "departureTime": row.get("上车时间"), "arrivalTime": row.get("下车时间"),
             "seat": None, "cabin": None,
+            "fareCny": row.get("价格"),
             "durationMinutes": duration_minutes(row), "distanceKm": row.get("里程"), "speedKmh": row.get("速度"),
             "model": row.get("车型"), "oneYuanFare": one_yuan_fare(row), "rarity": None, "routeId": None,
         })
 
+    airline_images = {path.stem.casefold(): f"pic/{path.name}" for path in (ROOT / "pic").glob("*.png") if path.is_file()}
     for index, row in enumerate(rows("飞机乘坐记录.xlsx", "Sheet1"), 1):
         if not row.get("航班号") or not row.get("start") or not row.get("depart"):
             continue
+        aircraft = plane_types.get(row.get("type"), {})
         code = row.get("pic")
-        logo = f"pic/{code}.png" if code and (ROOT / "pic" / f"{code}.png").exists() else None
-        origin = airport(row["start"], row.get("起飞"), row.get("起飞EN"), row.get("起飞城市"), row.get("起飞国家"), province_by_city, row.get("日期"), row.get("起飞时间"))
-        destination = airport(row["depart"], row.get("降落"), row.get("降落EN"), row.get("降落城市"), row.get("降落国家"), province_by_city, row.get("日期"), row.get("降落时间"))
+        alliance = row.get("alliance")
+        origin = airport(row["start"], row.get("起飞"), row.get("起飞EN") or airport_names.get(row["start"]),
+                         row.get("起飞城市"), row.get("起飞国家"), province_by_city, row.get("日期"), row.get("起飞时间"))
+        destination = airport(row["depart"], row.get("降落"), row.get("降落EN") or airport_names.get(row["depart"]),
+                              row.get("降落城市"), row.get("降落国家"), province_by_city, row.get("日期"), row.get("降落时间"))
+        origin["cityEn"] = row.get("起飞城市EN")
+        destination["cityEn"] = row.get("降落城市EN")
         day_offset = row.get("跨天") if isinstance(row.get("跨天"), int) else inferred_day_offset(row.get("日期"), row.get("起飞时间"), row.get("降落时间"), duration_minutes(row), origin["timezone"], destination["timezone"])
         destination["utcOffset"] = utc_offset(row.get("日期"), row.get("降落时间"), destination["timezone"], day_offset)
         catalog.append({
@@ -339,7 +408,9 @@ def main():
             "departureDate": row.get("日期"), "arrivalDate": shifted_date(row.get("日期"), day_offset),
             "dayOffset": day_offset,
             "service": str(row["航班号"]), "airline": row.get("航空公司") or row.get("airlines"),
-            "logo": logo,
+            "airlineEn": row.get("airlines"), "airlineCode": code, "airlineCountry": row.get("nationality"),
+            "alliance": alliance, "allianceLogo": airline_images.get(str(alliance or "").casefold()),
+            "logo": airline_images.get(str(code or "").casefold()),
             "origin": origin,
             "destination": destination,
             "departureTime": row.get("起飞时间"), "arrivalTime": row.get("降落时间"),
@@ -350,7 +421,8 @@ def main():
                 status for status in ("返航", "备降") if status in str(row.get("备注") or "")
             ],
             "model": row.get("机型"),
-            "rarity": plane_rarity.get(row.get("type")), "registration": row.get("飞机编号"),
+            "aircraftType": aircraft.get("type"), "aircraftCompany": aircraft.get("company"),
+            "rarity": aircraft.get("rarity"), "registration": row.get("飞机编号"),
         })
 
     # Undated trips precede dated trips and follow the workbook's 序号 column.
@@ -361,8 +433,21 @@ def main():
         row["sourceNumber"] if row["date"] is None and isinstance(row["sourceNumber"], (int, float)) else float("inf"),
     ))
     attach_unique_rail_distance(catalog)
+    supplied_city_names = {}
+    for trip in catalog:
+        for place in (trip["origin"], trip["destination"]):
+            key = city_english_key(place)
+            if key[1] and place.get("cityEn"):
+                supplied_city_names.setdefault(key, place["cityEn"])
+    for trip in catalog:
+        for place in (trip["origin"], trip["destination"]):
+            place["cityEn"] = place.get("cityEn") or supplied_city_names.get(city_english_key(place)) or english_city_name(place)
     OUTPUT.write_text(json.dumps(catalog, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"Wrote {len(catalog)} trips to {OUTPUT}")
+    try:
+        refresh_station_services(catalog)
+    except (OSError, ValueError, KeyError, BadZipFile) as error:
+        print(f"Rail station services not updated: {error}. Kept the previous timetable data if available.")
 
 
 if __name__ == "__main__":

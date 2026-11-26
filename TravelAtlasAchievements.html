@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="查看行程成就，以及打卡过的国家、城市、火车站和机场。">
+  <meta name="description" content="查看行程成就、巡礼和线路、列车、机型、航司图鉴。">
   <title>成就图鉴 · Travel Atlas</title>
   <link rel="icon" href="static/assets/favicon.ico">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&family=Newsreader:wght@500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="static/css/achievements.css">
+  <link rel="stylesheet" href="static/css/achievements.css?v=20261126-line-trips">
   <link rel="stylesheet" href="static/css/atlas-page-nav.css">
 </head>
 <body>
@@ -35,7 +35,11 @@
       <button type="button" role="tab" data-view="country" aria-controls="achievementView" aria-selected="false"><i class="bi bi-globe2"></i>国家巡礼</button>
       <button type="button" role="tab" data-view="city" aria-controls="achievementView" aria-selected="false"><i class="bi bi-buildings"></i>城市巡礼</button>
       <button type="button" role="tab" data-view="station" aria-controls="achievementView" aria-selected="false"><i class="bi bi-train-front"></i>火车站</button>
-      <button type="button" role="tab" data-view="airport" aria-controls="achievementView" aria-selected="false"><i class="bi bi-airplane"></i>机场</button>
+      <button type="button" role="tab" data-view="airport" aria-controls="achievementView" aria-selected="false"><i class="bi bi-airplane"></i>机场巡礼</button>
+      <button type="button" role="tab" data-view="rail-lines" aria-controls="achievementView" aria-selected="false"><i class="bi bi-signpost-split"></i>线路图鉴</button>
+      <button type="button" role="tab" data-view="train-model" aria-controls="achievementView" aria-selected="false"><i class="bi bi-train-lightrail-front"></i>列车图鉴</button>
+      <button type="button" role="tab" data-view="aircraft-model" aria-controls="achievementView" aria-selected="false"><i class="bi bi-airplane-engines"></i>机型图鉴</button>
+      <button type="button" role="tab" data-view="airline" aria-controls="achievementView" aria-selected="false"><i class="bi bi-building"></i>航司图鉴</button>
     </div>
 
     <section id="achievementView" class="view-content" role="tabpanel" aria-live="polite"><div class="loading">正在读取行程与车型数据…</div></section>
@@ -52,7 +56,7 @@
       <div class="drawer-body" id="achievementDrawerBody"></div>
     </div>
   </dialog>
-  <script src="static/js/achievement-core.js"></script>
-  <script src="static/js/achievements-page.js"></script>
+  <script src="static/js/achievement-core.js?v=20261126-line-trips"></script>
+  <script src="static/js/achievements-page.js?v=20261126-line-trips"></script>
 </body>
 </html>

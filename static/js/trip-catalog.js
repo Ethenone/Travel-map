@@ -20,6 +20,11 @@
   const duration = minutes => Number.isFinite(minutes) ? `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分` : null;
   const distance = km => Number.isFinite(km) ? `${Math.round(km).toLocaleString('zh-CN')} km` : null;
   const speed = kmh => Number.isFinite(kmh) ? `${kmh.toFixed(1)} km/h` : null;
+  const fare = amount => {
+    if (amount == null || amount === '') return null;
+    const number = Number(amount);
+    return Number.isFinite(number) ? `${number.toLocaleString('zh-CN', {maximumFractionDigits: 2})} 元` : amount;
+  };
   const routeName = trip => `${trip.origin.name || '未知地点'} → ${trip.destination.name || '未知地点'}`;
   const monthLabel = key => key === 'undated' ? '日期未记录' : `${key.slice(0, 4)} 年 ${Number(key.slice(5))} 月`;
   const airportLocation = place => [place.country, place.country === 'China' ? place.province : null, place.city].filter(Boolean).join(' · ') || '未记录';
@@ -142,7 +147,7 @@
     const items = state.achievements.get(trip.id) || [];
     const awards = (state.globalAwards.get(trip.id) || []).map(item => {
       const theme = window.TravelAchievements.themes[item.theme];
-      const badge = item.type === 'highest' ? '最高记录' : item.type === 'achieved' ? '达成' : '解锁';
+      const badge = {highest: '最高记录', lowest: '最低纪录', achieved: '达成'}[item.type] ?? '解锁';
       return `<div class="achievement-card milestone award-${item.theme}"><div class="achievement-top"><span>${escapeHtml(theme.title)}</span><span class="achievement-unlock"><i class="bi bi-${theme.icon}" aria-hidden="true"></i> ${badge}</span></div><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.detail)}</small></div>`;
     }).join('');
     const cards = items.map(item => `<div class="achievement-card${item.first ? ' first' : ''}"><div class="achievement-top"><span>${escapeHtml(item.label)}</span>${item.first ? '<span class="achievement-first"><i class="bi bi-stars"></i> 首次</span>' : ''}</div><strong>${escapeHtml(item.name)}</strong><small>${item.first ? `首次打卡 · 打卡的第 ${item.ordinal} ${achievementNouns[item.category]}` : `第 ${item.count} 次打卡`}</small>${item.rarityProgress ? `<span class="achievement-progress">已打卡 ${item.rarityProgress.seen}${item.category === 'train-model' ? `/${item.rarityProgress.total}` : ''} 种${escapeHtml(rarityNames[item.rarityProgress.rarity] || item.rarityProgress.rarity)}${item.category === 'train-model' ? '车型' : '机型'}</span>` : ''}</div>`).join('');
@@ -202,6 +207,7 @@
     const position = state.shown.findIndex(item => item.id === trip.id) + 1;
     $('#positionText').textContent = `${String(position).padStart(2, '0')} / ${String(state.shown.length).padStart(2, '0')}`;
     const air = trip.mode === 'air';
+    const ticketPrice = fare(trip.fareCny);
     const airlineLogo = trip.logo ? `<img src="${escapeHtml(trip.logo)}" alt="${escapeHtml(trip.airline || '航空公司')}标志">` : '<span class="logo-placeholder" title="航空公司标志未记录"><i class="bi bi-airplane"></i></span>';
     const routeHeading = air
       ? `${airportPlace(trip.origin)}${flightTime('出发当地时间', trip.departureDate, trip.departureTime, trip.origin.utcOffset)}<span class="flight-direction"><span class="flight-logo">${airlineLogo}</span><span class="flight-number">${show(trip.service)}</span><span class="flight-arrow"><i class="bi bi-arrow-right"></i></span><span class="journey-duration">${show(duration(trip.durationMinutes))}</span></span>${flightTime('到达当地时间', trip.arrivalDate, trip.arrivalTime, trip.destination.utcOffset, true)}${airportPlace(trip.destination, true)}`
@@ -211,6 +217,7 @@
       field('舱位', trip.cabin, '', true), aircraftModelField(trip.model, trip.rarity), field('飞机编号', trip.registration)
     ] : [
       field('座位号', trip.seat, '', true), field('席位', trip.cabin, '', true),
+      ticketPrice === null ? '' : field('票价', ticketPrice, '', true),
       field('总路程', distance(trip.distanceKm), '', true), field('平均速度', speed(trip.speedKmh), '', true),
       trainModelField(trip.model, trip.rarity)
     ];
@@ -218,7 +225,7 @@
       <div class="detail-head"><span class="record-label"><i class="mode-dot ${air ? 'air' : ''}"></i>${air ? 'FLIGHT JOURNEY / 航空' : 'RAIL JOURNEY / 铁路'}</span><span class="record-index">RECORD ${String(position).padStart(3, '0')}</span></div>
       <div class="route-heading${air ? ' air-route' : ' rail-route'}">${routeHeading}</div>
       ${air ? `<div class="trip-identity"><span class="airline-badge">${show(trip.airline)}</span></div>` : `<div class="section-label">TRAIN ROUTE / 列车全程</div>${trainPath(trip)}`}
-      <div class="section-label">TRIP DETAILS / 完整记录</div><div class="field-grid${air ? ' air-detail-grid' : ' train-detail-grid'}">${fieldSet.join('')}</div>
+      <div class="section-label">TRIP DETAILS / 完整记录</div><div class="field-grid${air ? ' air-detail-grid' : ' train-detail-grid'}${!air && ticketPrice !== null ? ' has-fare' : ''}">${fieldSet.join('')}</div>
       ${achievementSection(trip)}`;
     if (state.mapOpen) updateMap(trip);
   }
@@ -335,10 +342,11 @@
       return response.json();
     }),
     fetch('data/train_model_roster.json').then(response => response.ok ? response.json() : []).catch(() => []),
-  ]).then(([trips, roster]) => {
+    fetch('data/rail_station_services.json').then(response => response.ok ? response.json() : {}).catch(() => ({})),
+  ]).then(([trips, roster, stationServices]) => {
     state.trips = trips;
     state.achievements = buildAchievements(trips);
-    const global = window.TravelAchievements.build(trips, roster);
+    const global = window.TravelAchievements.build(trips, roster, stationServices);
     state.globalAwards = new Map(trips.map(trip => [trip.id, []]));
     global.unlocked.forEach(item => state.globalAwards.get(item.tripId)?.push(item));
     const requestedTrip = new URLSearchParams(window.location.search).get('trip');

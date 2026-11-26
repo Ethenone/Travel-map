@@ -38,7 +38,7 @@
 .path-stop strong{display:block;overflow-wrap:anywhere;font-size:14px;line-height:1.3}
 .path-line{display:block;flex:.4 1 0;min-width:18px;height:0;margin-top:17px;border-top:2px solid #61d1c3}
 .path-line.dashed{border-top-style:dashed;opacity:.52}
-.train-model-field{grid-column:span 2}
+.train-detail-grid:not(.has-fare) .train-model-field{grid-column:span 2}
 .map-open .rail-route{grid-template-columns:minmax(0,1fr) 42px 52px 42px minmax(0,1fr);gap:3px}
 .map-open .rail-route .train-place strong{font-size:18px}
 .map-open .rail-route .train-place small{font-size:8px}

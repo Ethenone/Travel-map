@@ -1,8 +1,8 @@
 {
-  "total_trips": 242,
+  "total_trips": 243,
   "total_time": [
-    819,
-    6
+    812,
+    59
   ],
   "longest_trip": {
     "train": "Z202",
@@ -17,8 +17,8 @@
     "duration": "0h10min"
   },
   "short_trips": 62,
-  "overnight_trips": 36,
-  "total_distance": 85173,
+  "overnight_trips": 35,
+  "total_distance": 85120,
   "farest_trip": {
     "train": "G302",
     "from": "广州南",
@@ -95,7 +95,7 @@
     "上海虹桥",
     28
   ],
-  "railway_station_count": 159,
+  "railway_station_count": 160,
   "railway_city_count": 66,
   "railway_prov_count": 18,
   "air_total_trips": 74,
@@ -110,6 +110,6 @@
   "foreign_rail_total_distance": 0,
   "foreign_rail_missing_time_trips": 9,
   "foreign_rail_missing_distance_trips": 9,
-  "combined_total_time_minutes": 62443,
-  "combined_total_distance": 256292
+  "combined_total_time_minutes": 62076,
+  "combined_total_distance": 256239
 }

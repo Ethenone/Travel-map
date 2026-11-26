@@ -1,9 +1,9 @@
 {
   "summary": {
-    "station_directory_count": 3347,
+    "station_directory_count": 3355,
     "city_count": 347,
     "province_count": 33,
-    "visited_station_count": 159,
+    "visited_station_count": 160,
     "unmatched_visited_station_count": 0
   },
   "cities": [
@@ -85,6 +85,13 @@
       "visits": 10
     },
     {
+      "province": "江苏省",
+      "city": "无锡市",
+      "visited_stations": 3,
+      "total_stations": 6,
+      "visits": 10
+    },
+    {
       "province": "广东省",
       "city": "深圳市",
       "visited_stations": 4,
@@ -106,13 +113,6 @@
       "visits": 8
     },
     {
-      "province": "江苏省",
-      "city": "无锡市",
-      "visited_stations": 3,
-      "total_stations": 6,
-      "visits": 8
-    },
-    {
       "province": "湖北省",
       "city": "武汉市",
       "visited_stations": 3,
@@ -129,8 +129,8 @@
     {
       "province": "河北省",
       "city": "邯郸市",
-      "visited_stations": 2,
-      "total_stations": 18,
+      "visited_stations": 3,
+      "total_stations": 26,
       "visits": 6
     },
     {
@@ -2452,7 +2452,7 @@
       "total_cities": 13,
       "visited_stations": 24,
       "total_stations": 96,
-      "visits": 74
+      "visits": 76
     },
     {
       "province": "安徽省",
@@ -2514,8 +2514,8 @@
       "province": "河北省",
       "visited_cities": 3,
       "total_cities": 11,
-      "visited_stations": 4,
-      "total_stations": 189,
+      "visited_stations": 5,
+      "total_stations": 197,
       "visits": 12
     },
     {

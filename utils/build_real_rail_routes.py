@@ -32,6 +32,9 @@ REFERENCE_DATA = Path(__file__).resolve().parents[1] / "reference-data"
 # K943 used the original Jinwen railway into Wenzhou station. The unrestricted
 # shortest path can hop onto the newer Jinwen line and back near Wenzhou.
 TRIP_LINE_OVERRIDES = {("K943", "金华南", "温州"): "金温货线"}
+# Use the Zhengzhou–Taiyuan track that continues through Jiaozuoxi to Jiaozuo.
+# The closer parallel track in the graph requires a long detour to reach Jiaozuo.
+STATION_TRACK_ANCHORS = {"焦作西": (113.049636, 35.208901)}
 SONGJIANG_WEST_TURNBACK = (121.199615, 30.984447)
 SONGJIANG_STATION_RAIL_NODE = (121.220781, 30.987037)
 
@@ -430,7 +433,9 @@ def match_trips(network, trips, stations):
     }
     for name in required_stations:
         coord = stations[name]["coord"]
-        candidates = candidate_nodes(coord)
+        candidates = candidate_nodes(STATION_TRACK_ANCHORS.get(name, coord))
+        if name in STATION_TRACK_ANCHORS:
+            candidates = candidates[:1]
         station_nodes[name] = candidates
         station_offsets[name] = min(haversine(coord, network["nodes"][index]) for index in candidates)
 
