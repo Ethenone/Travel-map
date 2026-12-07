@@ -8,6 +8,7 @@ __pycache__/
 Thumbs.db
 *.swp
 *.tmp
+*.log
 
 # Local environments
 .venv/

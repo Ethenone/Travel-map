@@ -67,6 +67,20 @@ assert.deepEqual(goal('rail-fastest').history.map(({threshold, count}) => [thres
   [[200, 2], [100, 3], [0, 4]], '速度记录计入每个已达阈值，达标临界值计入，零速记录跳过');
 assert.equal(goal('rail-slowest').value, '50 km/h');
 assert.deepEqual(awardTrips('龟速爬行'), ['after-transfer']);
+const operatorTrips = [
+  train('abbreviated-operator', '2025-05-01', shanghai, terminal, {operator: '上局'}),
+  train('expanded-operator', '2025-05-02', shanghai, terminal, {operator: '上海局'}),
+  train('xian-operator', '2025-05-03', shanghai, terminal, {operator: '西安局'}),
+  train('abbreviated-xian-operator', '2025-05-04', shanghai, terminal, {operator: '西局'}),
+  train('qinghai-operator', '2025-05-05', shanghai, terminal, {operator: '中国铁路青藏集团有限公司'}),
+  train('local-operator', '2025-05-06', shanghai, terminal, {operator: '广东城际'}),
+  train('hong-kong-operator', '2025-05-07', shanghai, terminal, {operator: '港铁'}),
+];
+const operatorGoal = achievements.build(operatorTrips).atlas.find(item => item.id === 'operators');
+assert.equal(operatorGoal.value, '3 / 18');
+assert.deepEqual(operatorGoal.items.filter(item => item.count).map(({name, count}) => [name, count]),
+  [['西安局', 2], ['上海局', 2], ['青藏公司', 1]], '新旧局属名称合并，地方运营方不计入全收集');
+assert.equal(achievements.railOperator(operatorTrips.at(-1)), '港铁公司', '地方运营方仍可在单次行程打卡');
 const slowTrips = [60, 40, 20, 10, 9, 9, 0, null].map((speedKmh, index) =>
   train(`slow-${index}`, `2025-04-0${index + 1}`, shanghai, terminal, {speedKmh}));
 const slowest = records => achievements.build(records).atlas.find(item => item.id === 'rail-slowest');
@@ -120,26 +134,38 @@ assert.deepEqual(goal('seat-grid').items.filter(item => item.count).map(item => 
 const lanxi = place('兰溪', '兰溪');
 const foshan = place('佛山', '佛山');
 const songjiang = place('松江', '上海');
-const changzhi = place('长治', '长治');
-const yueshan = place('月山', '焦作');
 const stationAwards = achievements.build([
-  train('old-foshan', null, shanghai, foshan, {service: 'Z385'}),
-  train('old-foshan-departure', null, foshan, shanghai, {service: 'Z386'}),
-  train('new-foshan', '2026-07-02', shanghai, foshan),
-  train('old-songjiang', '2024-05-12', shanghai, songjiang),
-  train('two-forgotten-stations', '2024-05-13', songjiang, place('嘉善', '嘉兴')),
-  train('shanghai-songjiang', '2025-04-01', shanghai, place('上海松江', '上海')),
-  train('lanxi-departure', '2025-04-01', lanxi, shanghai, {departureTime: '07:08'}),
-  train('lanxi-arrival', '2025-04-02', shanghai, lanxi, {arrivalTime: '18:31'}),
-  train('two-lonely-stations', '2026-11-24', changzhi, yueshan),
-], [], {maxDailyTrains: {兰溪: 2, 长治: 2, 月山: 2, 上海虹桥: 3, 嘉善: null}});
+  train('lanxi-departure', '2025-04-01', lanxi, shanghai, {
+    departureTime: '07:08',
+  }),
+  train('two-forgotten-stations', '2024-05-13', songjiang, place('嘉善', '嘉兴'), {
+    railAchievements: {'forgotten-corners': {details: ['松江 · 拆除', '嘉善 · 改造中'], atArrival: true}},
+  }),
+  train('lanxi-arrival', '2025-04-02', shanghai, lanxi, {
+    arrivalTime: '18:31',
+  }),
+  train('unmarked-trip', '2026-07-02', shanghai, foshan, {railLines: ['峰福线', '外南线']}),
+  train('marked-trip', '2023-08-29', shanghai, foshan, {railAchievements: {
+    'unique-scenery': {details: ['峰福线 · 横峰-福州']},
+    'forgotten-scenery': {details: ['外南线 · 延平西-延平东']},
+  }}),
+], [], [
+  {id: 'A', name: '兰溪', maxDailyCalls: 2, ranks: {calls: 200}},
+  {id: 'B', name: shanghai.name, maxDailyCalls: 100, ranks: {calls: 1, reach: 1}},
+  {id: 'C', name: '佛山', maxDailyCalls: 3, ranks: {calls: 300, threeHours: 1}},
+]);
 const stationHistory = id => stationAwards.atlas.find(item => item.id === id).history;
 assert.deepEqual(stationHistory('forgotten-corners').map(({event}) => event.tripId),
-  ['two-forgotten-stations', 'old-songjiang', 'old-foshan-departure', 'old-foshan'], '检查两端并区分新旧车站');
-assert.match(stationHistory('forgotten-corners')[0].detail, /原松江站.*嘉善/);
+  ['two-forgotten-stations'], '只使用从工作表读取的达成记录');
+assert.match(stationHistory('forgotten-corners')[0].detail, /松江.*嘉善/);
 assert.deepEqual(stationHistory('lonely-stations').map(({event}) => [event.tripId, event.when.time]),
-  [['two-lonely-stations', null], ['lanxi-arrival', '18:31'], ['lanxi-departure', '07:08']], '只统计有班次且每日最多 2 趟的站');
-assert.match(stationHistory('lonely-stations')[0].detail, /长治.*月山/);
+  [['lanxi-arrival', '18:31'], ['lanxi-departure', '07:08']], '保留对应的上车或下车时间');
+const topStations = stationAwards.atlas.find(item => item.id === 'top-stations');
+assert.deepEqual(topStations.items.map(item => item.name), [shanghai.name, '佛山'], '同一车站的多个第一名只收集一次');
+assert.ok(topStations.history[0].isUpgrade, '打卡全部榜首后进阶');
+for (const id of ['unique-scenery', 'forgotten-scenery']) {
+  assert.deepEqual(stationHistory(id).map(({event}) => event.tripId), ['marked-trip'], '线路成就读取行程标记');
+}
 
 const taihangGoal = trips => achievements.build(trips).atlas.find(item => item.id === 'taihang-passes');
 const excluded = train('excluded-boundaries', '2026-11-01', place('榆次', '晋中'), place('石家庄', '石家庄'),

@@ -9,23 +9,26 @@ from __future__ import annotations
 import csv
 import json
 import pickle
+import re
 from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta, timezone
 from math import asin, cos, radians, sin, sqrt
 from pathlib import Path
-from zipfile import BadZipFile
 from zoneinfo import ZoneInfo
 
 from openpyxl import load_workbook
 from pypinyin import lazy_pinyin
 from timezonefinder import TimezoneFinder
-from update_rail_station_services import refresh_station_services
 
 
 ROOT = Path(__file__).resolve().parents[1]
 DATABASE = ROOT.parent / "database"
 OUTPUT = ROOT / "data" / "trip_catalog.json"
 MODEL_OUTPUT = ROOT / "data" / "train_model_roster.json"
+SCENERY_ACHIEVEMENTS = {
+    "unique-scenery": "独一无二的风景",
+    "forgotten-scenery": "被遗忘的风景",
+}
 TIMEZONES = TimezoneFinder(in_memory=True)
 CITY_ENGLISH_NAMES = {
     "六安": "Lu'an", "厦门": "Xiamen", "乌兰察布": "Ulanqab", "呼和浩特": "Hohhot",
@@ -197,6 +200,51 @@ def rail_stops_for_trip(row, by_journey):
     return []
 
 
+def achievement_station_name(name):
+    return str(name or "").removesuffix("站")
+
+
+def read_rail_achievement_rules(sheet):
+    records = sheet.iter_rows(values_only=True)
+    headers = list(next(records))
+    forgotten_col, date_col, status_col = (headers.index(name) for name in ("被遗忘的角落", "停运时间", "状态"))
+    line_cols = {title: headers.index(title) for title in SCENERY_ACHIEVEMENTS.values()}
+    forgotten = {}
+    intervals = {title: {} for title in line_cols}
+    for cells in records:
+        if name := achievement_station_name(value(cells[forgotten_col])):
+            forgotten[name] = (value(cells[status_col]), value(cells[date_col]))
+        for title, col in line_cols.items():
+            if (line := value(cells[col])) and (interval := value(cells[col + 1])):
+                intervals[title][line] = interval
+    return forgotten, intervals
+
+
+def rail_achievements(row, rules):
+    forgotten, intervals = rules
+    service = str(row["车次"])
+    conventional = re.match(r"^[ZTKYNVL]?\d+(?=$|[/／])", service, re.IGNORECASE)
+    matches = {}
+    for column, at_arrival in (("上车站", False), ("下车站", True)):
+        name = achievement_station_name(row[column])
+        if name in forgotten:
+            status, stopped_on = forgotten[name]
+            if status != "停运普速" or conventional:
+                match = matches.setdefault("forgotten-corners", {"details": []})
+                match["details"].append(" · ".join(filter(None, (name, status, stopped_on))))
+                match["atArrival"] = at_arrival
+    for key, title in SCENERY_ACHIEVEMENTS.items():
+        if mark := row.get(title):
+            lines = (line.strip() for line in re.split(r"[,，、;；\n]", str(mark)))
+            details = []
+            for line in filter(None, lines):
+                interval = intervals.get(title, {}).get(line)
+                details.append(f"{line} · {interval}" if interval else line)
+            if details:
+                matches[key] = {"details": details, "atArrival": False}
+    return matches
+
+
 def csv_lookup(filename, key):
     with (ROOT / "reference-data" / filename).open(encoding="utf-8-sig", newline="") as handle:
         return {row[key]: row for row in csv.DictReader(handle) if row.get(key)}
@@ -320,6 +368,8 @@ def main():
                 rarity[name] = level
     rail_lines = read_rail_details(book["线路"], "主要途径线路")
     rail_stops = read_rail_details(book["1"], "路线") if "1" in book.sheetnames else {}
+    achievement_rules = (read_rail_achievement_rules(book["车站线路成就"])
+                         if "车站线路成就" in book.sheetnames else ({}, {}))
     book.close()
     MODEL_OUTPUT.write_text(json.dumps(model_roster, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     train_rarity_totals = Counter(rarity.values())
@@ -344,6 +394,7 @@ def main():
         day_offset = row.get("跨天") if isinstance(row.get("跨天"), int) else inferred_day_offset(row.get("日期"), row.get("上车时间"), row.get("下车时间"), duration_minutes(row), origin["timezone"], destination["timezone"])
         origin["utcOffset"] = utc_offset(row.get("日期"), row.get("上车时间"), origin["timezone"])
         destination["utcOffset"] = utc_offset(row.get("日期"), row.get("下车时间"), destination["timezone"], day_offset)
+        achievements = rail_achievements(row, achievement_rules)
         catalog.append({
             "id": f"cn-rail-{index}", "mode": "train", "date": row.get("日期"),
             "sourceNumber": row.get("序号"),
@@ -354,6 +405,7 @@ def main():
             "startTerminal": row.get("始发"), "endTerminal": row.get("终到"),
             "railLines": rail_details_for_trip(row, rail_lines),
             "railStops": rail_stops_for_trip(row, rail_stops),
+            **({"railAchievements": achievements} if achievements else {}),
             "departureTime": row.get("上车时间"), "arrivalTime": row.get("下车时间"),
             "seat": row.get("座位"), "cabin": row.get("席位"),
             "fareCny": row.get("价格"),
@@ -444,10 +496,6 @@ def main():
             place["cityEn"] = place.get("cityEn") or supplied_city_names.get(city_english_key(place)) or english_city_name(place)
     OUTPUT.write_text(json.dumps(catalog, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"Wrote {len(catalog)} trips to {OUTPUT}")
-    try:
-        refresh_station_services(catalog)
-    except (OSError, ValueError, KeyError, BadZipFile) as error:
-        print(f"Rail station services not updated: {error}. Kept the previous timetable data if available.")
 
 
 if __name__ == "__main__":

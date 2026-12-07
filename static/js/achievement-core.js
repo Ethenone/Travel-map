@@ -41,8 +41,19 @@
   };
   const countryKey = place => china(place?.country) ? '中国' : clean(place?.country);
   const flightCountry = place => ['China', '中国'].includes(clean(place?.country)) ? '中国' : clean(place?.country);
-  const operatorRoster = ['哈局', '沈局', '京局', '太局', '呼局', '郑局', '武局', '西局', '济局',
-    '上局', '南局', '广铁', '宁局', '成局', '昆局', '兰局', '乌局', '青藏公司', '港铁', '广东城际'];
+  const operatorRoster = ['哈尔滨局', '沈阳局', '北京局', '太原局', '呼和浩特局', '郑州局', '武汉局', '西安局', '济南局',
+    '上海局', '南昌局', '广州局', '南宁局', '成都局', '昆明局', '兰州局', '乌鲁木齐局', '青藏公司'];
+  const operatorAliases = new Map([
+    ['哈局', '哈尔滨局'], ['沈局', '沈阳局'], ['京局', '北京局'], ['太局', '太原局'], ['呼局', '呼和浩特局'],
+    ['郑局', '郑州局'], ['武局', '武汉局'], ['西局', '西安局'], ['济局', '济南局'], ['上局', '上海局'],
+    ['南局', '南昌局'], ['广铁', '广州局'], ['宁局', '南宁局'], ['成局', '成都局'], ['昆局', '昆明局'],
+    ['兰局', '兰州局'], ['乌局', '乌鲁木齐局'], ['青藏', '青藏公司'], ['青藏集团', '青藏公司'],
+    ['青藏铁路公司', '青藏公司'], ['港铁', '港铁公司'],
+  ]);
+  function railOperator(trip) {
+    const name = clean(trip.operator).replace(/^中国铁路(.+?)集团(?:有限公司)?$/, '$1');
+    return operatorAliases.get(name) || name;
+  }
   const capitalCities = ['北京', '天津', '上海', '重庆', '石家庄', '太原', '呼和浩特', '沈阳', '长春', '哈尔滨',
     '南京', '杭州', '合肥', '福州', '南昌', '济南', '郑州', '武汉', '长沙', '广州', '南宁', '海口',
     '成都', '贵阳', '昆明', '拉萨', '西安', '兰州', '西宁', '银川', '乌鲁木齐', '香港', '澳门', '台北'];
@@ -129,7 +140,7 @@
     return `${number(value)}${unit ? ` ${unit}` : ''}`;
   }
 
-  function makeAtlas({starts, ends, events, firstVisits, collections, stationServices}) {
+  function makeAtlas({starts, ends, events, firstVisits, collections, rankedStation, stationRankings}) {
     const atlas = [];
     const unlocked = [];
     const append = (spec, state, awards = []) => {
@@ -223,9 +234,9 @@
       return [...items.values()];
     };
 
-    const progressiveCollection = (spec, names, samples, matchNames, upgradeDetail) => {
+    const progressiveCollection = (spec, names, samples, matchNames, upgradeDetail, label = name => name) => {
       const normal = samples.flatMap(event => {
-        const detail = [...new Set(matchNames(event.trip))].join(' · ');
+        const detail = [...new Set(matchNames(event.trip))].map(label).join(' · ');
         return detail ? [{event, detail}] : [];
       });
       const items = itemCounts(names, samples, ({trip}) => matchNames(trip));
@@ -239,7 +250,7 @@
         : normal;
       append({...spec, type: 'achieved'}, {
         lit: normal.length > 0, value: `${normal.length} 次${completed ? ' · 进阶' : ''}`,
-        history: history.reverse(), items,
+        history: history.reverse(), items: items.map(item => ({...item, name: label(item.name)})),
       }, awards);
     };
 
@@ -343,8 +354,8 @@
       collection(collectSpec(`series-${series.prefix}`, series.title, '打卡车型列表中的全部同系列车型'),
         series.models.map(({model, visit}) => ({name: model, count: visit?.count || 0, event: visit})));
     }
-    collection(collectSpec('operators', '铁路局全收集', '打卡国铁 18 个铁路局集团、港铁和广东城际'),
-      itemCounts(operatorRoster, trainStarts, ({trip}) => [trip.operator]));
+    collection(collectSpec('operators', '铁路局全收集', '打卡国铁集团下辖的 18 家铁路局集团（含青藏公司）'),
+      itemCounts(operatorRoster, trainStarts, ({trip}) => [railOperator(trip)]));
     const serviceType = service => {
       const value = clean(service).toUpperCase();
       if (/^\d+$/.test(value)) return '纯数字';
@@ -463,35 +474,36 @@
     stationChallenge(geography('airport-stations', '空铁联运', '打卡机场火车站，全部打卡后进阶'), airportStations);
     stationChallenge(geography('border-stations', '单车问边', '打卡国内口岸车站，全部打卡后进阶'), borderStations);
 
-    const stationVisits = describe => trainStarts.flatMap(start => {
-      const {trip, order} = start;
-      const arrival = tripEvent(trip, order, true);
-      const from = china(trip.origin?.country) && describe(trip.origin, trip, start.when.date);
-      const to = china(trip.destination?.country) && describe(trip.destination, trip, arrival.when.date);
-      const stops = [...new Set([from, to].filter(Boolean))];
-      return stops.length ? [{event: to ? arrival : start, detail: stops.join(' / ')}] : [];
-    }).sort((a, b) => byTime(a.event, b.event));
+    achieved(geography('lonely-stations', '孤独之旅', '在车站排行榜的统计周内单日最多停靠 1–2 趟的车站上车或下车'),
+      trainStarts.flatMap(start => {
+        const {trip, order} = start;
+        const stops = [trip.origin, trip.destination].map(rankedStation).map(station => {
+          const count = station?.maxDailyCalls;
+          return count === 1 || count === 2 ? `${station.name} · 单日最多 ${count} 趟` : null;
+        });
+        if (!stops.some(Boolean)) return [];
+        const event = stops[1] ? tripEvent(trip, order, true) : start;
+        return [{event, detail: [...new Set(stops.filter(Boolean))].join(' / ')}];
+      }).sort((a, b) => byTime(a.event, b.event)));
+    const leaders = new Map(stationRankings.filter(row => Object.values(row.ranks).includes(1)).map(row => [row.id, row.name]));
+    progressiveCollection(geography('top-stations', '顶级车站', '打卡停站车次、直达通达程度、3 小时可达车站数（不限换乘）或直达省会最快到达排名第 1 的车站，全部打卡后进阶'),
+      [...leaders.keys()], trainStarts, trip => [trip.origin, trip.destination]
+        .map(place => rankedStation(place)?.id).filter(id => leaders.has(id)),
+      '全打卡 · 进阶达成', id => leaders.get(id));
 
-    achieved(geography('forgotten-corners', '遗忘角落', '在已停办客运的国内车站，或以已经撤销的旧站名记录的车站上车或下车'),
-      stationVisits((place, trip, date) => {
-        switch (place.name) {
-          case '松江': return '原松江站 · 更名为松江北后停办客运';
-          case '松江北': return '松江北 · 已停办客运';
-          case '嘉善': return (!date || date < '2024-12-10') && '嘉善 · 施工期间停办客运';
-          case '佛山': {
-            // 无日期的 Z385 记录属于原普速站。新佛山站于 2026-07-01 启用。
-            const oldStation = date ? date < '2023-10-11' : ['Z385', 'Z386'].includes(trip.service);
-            return oldStation && '原佛山站 · 普速客运已停办';
-          }
-          default: return null;
-        }
-      }));
-    const maxDailyTrains = stationServices?.maxDailyTrains ?? {};
-    achieved(geography('lonely-stations', '孤站相逢', '从仍办理客运、时刻表每天不超过 1 对列车的国内车站出发或到达'),
-      stationVisits(place => {
-        const count = maxDailyTrains[place.name];
-        return count === 1 || count === 2 ? `${place.name} · 单日最多 ${count} 趟` : null;
-      }));
+    for (const [id, title, description] of [
+      ['forgotten-corners', '被遗忘的角落', '在表中停运、拆除或改造的车站上车或下车，标为停运普速的车站仅计普速列车'],
+      ['unique-scenery', '独一无二的风景', '乘坐途经每日不足一对客车经过的线路'],
+      ['forgotten-scenery', '被遗忘的风景', '曾乘坐途经如今已无客车经过的线路'],
+    ]) {
+      const visits = trainStarts.flatMap(start => {
+        const match = start.trip.railAchievements?.[id];
+        if (!match?.details?.length) return [];
+        const event = match.atArrival ? tripEvent(start.trip, start.order, true) : start;
+        return [{event, detail: [...new Set(match.details)].join(' / ')}];
+      }).sort((a, b) => byTime(a.event, b.event));
+      achieved(geography(id, title, description), visits);
+    }
 
     const stationMatch = (id, title, name) =>
       matches(geography(id, title, `打卡${name}站`),
@@ -845,7 +857,24 @@
     return parts ? Number(parts[1]) * 60 + Number(parts[2]) + Number(parts[3] || 0) / 60 : NaN;
   }
 
-  function build(trips, trainRoster = [], stationServices = {}) {
+  function build(trips, trainRoster = [], stationRankings = []) {
+    const stationName = place => clean(place?.name).normalize('NFKC').replace(/站$/, '');
+    const stationCity = city => clean(city).replace(/市$/, '');
+    const stationsByName = new Map();
+    for (const station of stationRankings) {
+      const key = stationName(station);
+      if (!stationsByName.has(key)) stationsByName.set(key, []);
+      stationsByName.get(key).push(station);
+    }
+    const rankedStation = place => {
+      if (!china(place?.country)) return null;
+      const stations = stationsByName.get(stationName(place)) ?? [];
+      if (stations.length === 1) return stations[0];
+      const city = stationCity(place?.city);
+      const matches = stations.filter(station => city && city === stationCity(station.cityName) &&
+        (!place.province || !station.region || place.province === station.region));
+      return matches.length === 1 ? matches[0] : null;
+    };
     const events = [];
     const starts = trips.map((trip, order) => tripEvent(trip, order)).sort(byTime);
     const ends = trips.map((trip, order) => tripEvent(trip, order, true)).sort(byTime);
@@ -914,12 +943,12 @@
       const completed = models.length > 0 && seen === models.length;
       return {...spec, models, seen, total: models.length, completed};
     });
-    const {atlas, unlocked} = makeAtlas({starts, ends, events, firstVisits, collections, stationServices});
+    const {atlas, unlocked} = makeAtlas({starts, ends, events, firstVisits, collections, rankedStation, stationRankings});
     return {
       categories, milestones, entries: Object.fromEntries(Object.entries(entries).map(([key, value]) => [key, [...value.values()]])),
       counts: Object.fromEntries(Object.entries(entries).map(([key, value]) => [key, value.size])),
-      unlocked, collections, repeatedServices, atlas,
+      unlocked, collections, repeatedServices, atlas, rankedStation,
     };
   }
-  return {build, categories, milestones, themes, isMilestone, nextMilestone, groupUnlocked, cityName, moment};
+  return {build, categories, milestones, themes, isMilestone, nextMilestone, groupUnlocked, cityName, moment, railOperator};
 });

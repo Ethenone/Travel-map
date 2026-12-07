@@ -347,6 +347,20 @@ body:has(.achievement-drawer[open]) { overflow: hidden; }
 .rail-line-card:hover { border-color: var(--mint); }
 .rail-line-card-action { margin-top: 8px; color: #9ddbd1; font-size: 10px; }
 .rail-line-card:hover .rail-line-card-action { text-decoration: underline; }
+.station-ranks { display: grid; gap: 7px; }
+.drawer-section .station-rank {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  padding: 11px 12px; border: 1px solid #344754; border-radius: 8px;
+  background: #17242e; color: #dcebee; font-size: 13px; text-decoration: none;
+}
+.station-rank strong { flex: none; font-variant-numeric: tabular-nums; }
+.station-rank.gold strong { color: #f3d18d; }
+.station-rank.purple strong { color: #dbb9ff; }
+.station-rank.blue strong { color: #a9d0ff; }
+.drawer-section .station-rank:hover, .drawer-section .station-rank:focus-visible {
+  border-color: var(--theme-color); text-decoration: underline;
+}
+.station-visit a { display: inline-block; margin-top: 7px; font-size: 13px; }
 .rail-line-trips { margin-top: 0; }
 .airline-card-heading { display: flex; align-items: center; gap: 10px; margin: 14px 0 5px; }
 .place-card .airline-card-heading h3 { margin-top: 0; }

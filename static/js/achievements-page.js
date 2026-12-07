@@ -52,6 +52,8 @@
   const nextThreshold = category => api.nextMilestone(category, state.data.counts[category]);
   const seriesHref = (theme, id) => `#series/${theme}${id ? `/${encodeURIComponent(id)}` : ''}`;
   const railLineHref = key => `#rail-lines/${encodeURIComponent(key)}`;
+  const stationHref = key => `#station/${encodeURIComponent(key)}`;
+  let stationMetrics = [];
   const isTheme = key => Object.hasOwn(api.themes, key);
   const seriesItems = key => state.data.atlas.filter(item => item.theme === key);
   const litCount = items => items.filter(item => item.lit).length;
@@ -306,6 +308,34 @@
     drawer.scrollTop = 0;
   }
 
+  function renderStationDrawer(entry) {
+    const selection = stationHref(entry.key);
+    if (drawer.open && state.selected === selection) return;
+    state.selected = selection;
+    drawer.className = 'achievement-drawer theme-geography';
+    $('#achievementDrawerTheme').textContent = '车站详情';
+    $('#achievementDrawerTitle').textContent = entry.name;
+    const ranking = state.data.rankedStation(entry.place);
+    const links = ranking ? stationMetrics.map(({key, title, metric, measure, mode}) => {
+      const rank = ranking.ranks[key];
+      const color = rank === 1 ? ' gold' : rank <= 10 ? ' purple' : rank <= 100 ? ' blue' : '';
+      const params = new URLSearchParams({id: ranking.id, metric});
+      if (measure !== undefined) params.set('measure', measure);
+      if (mode !== undefined) params.set('mode', mode);
+      return `<a class="station-rank${color}" href="rail-ranking/stations.html?${escapeHtml(params.toString())}">
+        <span>${title}</span><strong>第 ${rank} 名 <i class="bi bi-arrow-up-right" aria-hidden="true"></i></strong></a>`;
+    }).join('') : '';
+    const meta = categoryMeta('station', entry);
+    drawerBody.innerHTML = `<section class="drawer-section"><h3>车站排名</h3>
+      ${links ? `<div class="station-ranks">${links}</div>` : '<p>本站暂无铁路排行榜数据。</p>'}
+      </section><section class="drawer-section station-visit"><h3>我的打卡</h3>
+      <p>${meta ? `${escapeHtml(meta)} · ` : ''}${entry.count} 次打卡</p>
+      <p>首次打卡 · ${escapeHtml(displayWhen(entry.when))}</p>
+      ${entry.tripId ? `<a href="${safeTripLink(entry.tripId)}">查看首次行程 <span aria-hidden="true">↗</span></a>` : ''}</section>`;
+    if (!drawer.open) drawer.showModal();
+    drawer.scrollTop = 0;
+  }
+
   drawerBody.addEventListener('toggle', ({target}) => {
     if (!target.matches('details[data-trip-list][open]')) return;
     const list = target.lastElementChild;
@@ -347,6 +377,7 @@
         ${category === 'train-model' ? trainModelRarity(row) : ''}
         ${category === 'airline' ? airlineDetails(airline) : meta ? `<span class="meta">${escapeHtml(meta)}</span>` : ''}
         <span class="first">首次打卡 · ${escapeHtml(displayWhen(row.when))}</span>
+        ${category === 'station' ? `<a class="station-detail-link" href="${stationHref(row.key)}" aria-haspopup="dialog">查看车站详情 <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>` : ''}
         ${row.tripId ? `<a href="${safeTripLink(row.tripId)}">查看首次行程 <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>` : ''}</article>`;
     }).join('') : '<div class="empty">没有匹配的打卡记录。</div>';
   }
@@ -364,9 +395,9 @@
 
   function readRoute() {
     const [page, theme, id] = location.hash.slice(1).split('/');
-    if (page === 'rail-lines' && theme) {
+    if ((page === 'rail-lines' || page === 'station') && theme) {
       try {
-        return {view: page, lineKey: decodeURIComponent(theme)};
+        return {view: page, placeKey: decodeURIComponent(theme)};
       } catch {
         return {view: page};
       }
@@ -382,7 +413,7 @@
   }
 
   function syncRoute() {
-    const {view, id, lineKey} = readRoute();
+    const {view, id, placeKey} = readRoute();
     const series = isTheme(view);
     if (view !== state.view) {
       const activeTab = series ? 'overview' : view;
@@ -398,9 +429,10 @@
       else if (view === 'overview') renderOverview();
       else renderPlaces(view);
     }
-    const line = lineKey && state.data.entries['rail-lines'].find(entry => entry.key === lineKey);
-    if (line) {
-      renderRailLineDrawer(line);
+    const place = placeKey && state.data.entries[view].find(entry => entry.key === placeKey);
+    if (place) {
+      if (view === 'station') renderStationDrawer(place);
+      else renderRailLineDrawer(place);
       return;
     }
     const item = series && id ? seriesItems(view).find(achievement => achievement.id === id) : null;
@@ -411,13 +443,13 @@
     if (history.state?.openedFromAchievementCard) {
       history.back();
     } else {
-      history.replaceState(null, '', state.view === 'rail-lines' ? '#rail-lines' : seriesHref(state.view));
+      history.replaceState(null, '', isTheme(state.view) ? seriesHref(state.view) : `#${state.view}`);
       syncRoute();
     }
   }
 
   $('#achievementView').addEventListener('click', event => {
-    const card = event.target.closest('.series-card, .rail-line-card');
+    const card = event.target.closest('.series-card, .rail-line-card, .station-detail-link');
     if (!card || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     history.pushState({openedFromAchievementCard: true}, '', card.getAttribute('href'));
@@ -451,8 +483,11 @@
     fetch('data/trip_catalog.json').then(response => response.ok ? response.json() : Promise.reject(Error('行程数据读取失败'))),
     fetch('data/train_model_roster.json').then(response => response.ok ? response.json() : Promise.reject(Error('车型列表读取失败'))),
     fetch('data/achievement_captions.json').then(response => response.ok ? response.json() : {}).catch(() => ({})),
-    fetch('data/rail_station_services.json').then(response => response.ok ? response.json() : {}).catch(() => ({})),
-  ]).then(([trips, roster, captions, stationServices]) => {
+    import('../../rail-ranking/station-ranks.mjs?v=20261208-station-transfers').then(ranking => {
+      stationMetrics = ranking.stationMetrics;
+      return ranking.loadStationRanks();
+    }).catch(() => []),
+  ]).then(([trips, roster, captions, rankings]) => {
     const domesticModels = new Set(trips.filter(trip => trip.id.startsWith('cn-rail-') && trip.model)
       .map(trip => String(trip.model).trim()));
     state.trainModels = new Map(roster.filter(row => domesticModels.has(row.model)).map(row => [row.model, row]));
@@ -463,7 +498,7 @@
       const name = String(trip.model).trim();
       if (!state.aircraftModels.has(name)) state.aircraftModels.set(name, trip);
     }
-    state.data = api.build(trips, roster, stationServices);
+    state.data = api.build(trips, roster, rankings);
     state.captions = captions;
     $('#unlockedCount').textContent = state.data.atlas.filter(item => item.lit).length;
     $('#atlasCount').textContent = `${state.data.atlas.length} 项成就`;

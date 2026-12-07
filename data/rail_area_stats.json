@@ -1,9 +1,9 @@
 {
   "summary": {
-    "station_directory_count": 3355,
+    "station_directory_count": 3356,
     "city_count": 347,
     "province_count": 33,
-    "visited_station_count": 160,
+    "visited_station_count": 170,
     "unmatched_visited_station_count": 0
   },
   "cities": [
@@ -59,9 +59,9 @@
     {
       "province": "江苏省",
       "city": "南通市",
-      "visited_stations": 8,
-      "total_stations": 9,
-      "visits": 15
+      "visited_stations": 9,
+      "total_stations": 10,
+      "visits": 17
     },
     {
       "province": "北京市",
@@ -127,6 +127,20 @@
       "visits": 6
     },
     {
+      "province": "山东省",
+      "city": "济宁市",
+      "visited_stations": 3,
+      "total_stations": 13,
+      "visits": 6
+    },
+    {
+      "province": "江苏省",
+      "city": "徐州市",
+      "visited_stations": 3,
+      "total_stations": 8,
+      "visits": 6
+    },
+    {
       "province": "河北省",
       "city": "邯郸市",
       "visited_stations": 3,
@@ -146,6 +160,13 @@
       "visited_stations": 2,
       "total_stations": 5,
       "visits": 5
+    },
+    {
+      "province": "山东省",
+      "city": "临沂市",
+      "visited_stations": 3,
+      "total_stations": 15,
+      "visits": 4
     },
     {
       "province": "广东省",
@@ -281,13 +302,6 @@
       "visits": 2
     },
     {
-      "province": "江苏省",
-      "city": "徐州市",
-      "visited_stations": 2,
-      "total_stations": 8,
-      "visits": 2
-    },
-    {
       "province": "贵州省",
       "city": "贵阳市",
       "visited_stations": 2,
@@ -317,16 +331,16 @@
     },
     {
       "province": "山东省",
-      "city": "枣庄市",
+      "city": "日照市",
       "visited_stations": 1,
       "total_stations": 5,
       "visits": 2
     },
     {
       "province": "山东省",
-      "city": "济宁市",
+      "city": "枣庄市",
       "visited_stations": 1,
-      "total_stations": 13,
+      "total_stations": 5,
       "visits": 2
     },
     {
@@ -352,6 +366,13 @@
     },
     {
       "province": "江苏省",
+      "city": "宿迁市",
+      "visited_stations": 1,
+      "total_stations": 5,
+      "visits": 2
+    },
+    {
+      "province": "江苏省",
       "city": "常州市",
       "visited_stations": 1,
       "total_stations": 7,
@@ -362,6 +383,13 @@
       "city": "扬州市",
       "visited_stations": 1,
       "total_stations": 7,
+      "visits": 2
+    },
+    {
+      "province": "江苏省",
+      "city": "盐城市",
+      "visited_stations": 1,
+      "total_stations": 11,
       "visits": 2
     },
     {
@@ -919,23 +947,9 @@
     },
     {
       "province": "山东省",
-      "city": "临沂市",
-      "visited_stations": 0,
-      "total_stations": 15,
-      "visits": 0
-    },
-    {
-      "province": "山东省",
       "city": "威海市",
       "visited_stations": 0,
       "total_stations": 9,
-      "visits": 0
-    },
-    {
-      "province": "山东省",
-      "city": "日照市",
-      "visited_stations": 0,
-      "total_stations": 5,
       "visits": 0
     },
     {
@@ -1353,23 +1367,9 @@
     },
     {
       "province": "江苏省",
-      "city": "宿迁市",
-      "visited_stations": 0,
-      "total_stations": 5,
-      "visits": 0
-    },
-    {
-      "province": "江苏省",
       "city": "淮安市",
       "visited_stations": 0,
       "total_stations": 4,
-      "visits": 0
-    },
-    {
-      "province": "江苏省",
-      "city": "盐城市",
-      "visited_stations": 0,
-      "total_stations": 11,
       "visits": 0
     },
     {
@@ -2448,11 +2448,11 @@
     },
     {
       "province": "江苏省",
-      "visited_cities": 8,
+      "visited_cities": 10,
       "total_cities": 13,
-      "visited_stations": 24,
-      "total_stations": 96,
-      "visits": 76
+      "visited_stations": 28,
+      "total_stations": 97,
+      "visits": 86
     },
     {
       "province": "安徽省",
@@ -2479,20 +2479,20 @@
       "visits": 41
     },
     {
+      "province": "山东省",
+      "visited_cities": 8,
+      "total_cities": 16,
+      "visited_stations": 17,
+      "total_stations": 152,
+      "visits": 34
+    },
+    {
       "province": "浙江省",
       "visited_cities": 6,
       "total_cities": 10,
       "visited_stations": 20,
       "total_stations": 87,
       "visits": 34
-    },
-    {
-      "province": "山东省",
-      "visited_cities": 6,
-      "total_cities": 16,
-      "visited_stations": 11,
-      "total_stations": 152,
-      "visits": 24
     },
     {
       "province": "河南省",

@@ -50,6 +50,7 @@
     </div>`;
   };
   const clean = value => String(value ?? '').trim();
+  const railOperator = trip => window.TravelAchievements.railOperator(trip);
   const cityName = place => {
     const name = clean(place?.city);
     if (name === '香港特别行政区') return '香港';
@@ -93,7 +94,8 @@
         add('city', '城市', cityName(trip.origin), cityKey(trip.origin));
         add('city', '城市', cityName(trip.destination), cityKey(trip.destination), true);
         add('train-model', '车型', trip.model, clean(trip.model));
-        add('rail-operator', '铁路局', trip.operator, clean(trip.operator));
+        const operator = railOperator(trip);
+        add('rail-operator', '局属', operator, operator);
       } else {
         const airportKey = place => clean(place?.code) || [clean(place?.country), clean(place?.name)];
         add('airport', '机场', trip.origin.name, airportKey(trip.origin));
@@ -141,7 +143,7 @@
     achievements.forEach(items => items.sort((a, b) => a.slot - b.slot));
     return achievements;
   };
-  const achievementNouns = {station: '座车站', airport: '座机场', city: '座城市', country: '个国家', 'rail-operator': '个铁路局', airline: '家航空公司', 'train-model': '种车型', 'aircraft-model': '种机型'};
+  const achievementNouns = {station: '座车站', airport: '座机场', city: '座城市', country: '个国家', 'rail-operator': '家铁路运营单位', airline: '家航空公司', 'train-model': '种车型', 'aircraft-model': '种机型'};
   const rarityNames = {common: '普通', rare: '稀有', epic: '史诗', legendary: '传说', retired: '退役'};
   const achievementSection = trip => {
     const items = state.achievements.get(trip.id) || [];
@@ -211,7 +213,7 @@
     const airlineLogo = trip.logo ? `<img src="${escapeHtml(trip.logo)}" alt="${escapeHtml(trip.airline || '航空公司')}标志">` : '<span class="logo-placeholder" title="航空公司标志未记录"><i class="bi bi-airplane"></i></span>';
     const routeHeading = air
       ? `${airportPlace(trip.origin)}${flightTime('出发当地时间', trip.departureDate, trip.departureTime, trip.origin.utcOffset)}<span class="flight-direction"><span class="flight-logo">${airlineLogo}</span><span class="flight-number">${show(trip.service)}</span><span class="flight-arrow"><i class="bi bi-arrow-right"></i></span><span class="journey-duration">${show(duration(trip.durationMinutes))}</span></span>${flightTime('到达当地时间', trip.arrivalDate, trip.arrivalTime, trip.destination.utcOffset, true)}${airportPlace(trip.destination, true)}`
-      : `${trainPlace(trip.origin)}${flightTime('上车时间', trip.departureDate, trip.departureTime, trip.origin.utcOffset)}<span class="train-direction"><span class="train-service">${show(trip.service)}</span><span class="train-arrow"><i class="bi bi-arrow-right"></i></span><span class="journey-duration">${show(duration(trip.durationMinutes))}</span><span class="train-operator">${show(trip.operator)}</span></span>${flightTime('下车时间', trip.arrivalDate, trip.arrivalTime, trip.destination.utcOffset, true)}${trainPlace(trip.destination, true)}`;
+      : `${trainPlace(trip.origin)}${flightTime('上车时间', trip.departureDate, trip.departureTime, trip.origin.utcOffset)}<span class="train-direction"><span class="train-service">${show(trip.service)}</span><span class="train-arrow"><i class="bi bi-arrow-right"></i></span><span class="journey-duration">${show(duration(trip.durationMinutes))}</span><span class="train-operator">${show(railOperator(trip))}</span></span>${flightTime('下车时间', trip.arrivalDate, trip.arrivalTime, trip.destination.utcOffset, true)}${trainPlace(trip.destination, true)}`;
     const fieldSet = air ? [
       field('飞行里程', distance(trip.distanceKm), '', true), field('座位号', trip.seat, '', true),
       field('舱位', trip.cabin, '', true), aircraftModelField(trip.model, trip.rarity), field('飞机编号', trip.registration)
@@ -342,11 +344,11 @@
       return response.json();
     }),
     fetch('data/train_model_roster.json').then(response => response.ok ? response.json() : []).catch(() => []),
-    fetch('data/rail_station_services.json').then(response => response.ok ? response.json() : {}).catch(() => ({})),
-  ]).then(([trips, roster, stationServices]) => {
+    import('../../rail-ranking/station-ranks.mjs?v=20261208-station-transfers').then(ranking => ranking.loadStationRanks()).catch(() => []),
+  ]).then(([trips, roster, rankings]) => {
     state.trips = trips;
     state.achievements = buildAchievements(trips);
-    const global = window.TravelAchievements.build(trips, roster, stationServices);
+    const global = window.TravelAchievements.build(trips, roster, rankings);
     state.globalAwards = new Map(trips.map(trip => [trip.id, []]));
     global.unlocked.forEach(item => state.globalAwards.get(item.tripId)?.push(item));
     const requestedTrip = new URLSearchParams(window.location.search).get('trip');
