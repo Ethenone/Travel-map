@@ -1,6 +1,6 @@
 import { createMap } from './map.js'
 import { duration, escape, json, siteHeader, timeColor, timeLegend } from './ui.js'
-import { rankRows } from './station-ranks.mjs'
+import { rankRows, stationMetrics } from './station-ranks.mjs'
 
 const scope = document.body.dataset.scope
 const cityView = scope === 'cities'
@@ -13,6 +13,12 @@ const metrics = [
   { id: 'speed', name: '通达速度' },
 ]
 const measureNames = ['1 小时内', '3 小时内', '8 小时内', '24 小时内', '各省会最快到达']
+const rankTiers = [
+  { through: 1, id: 'legendary', name: '传说' },
+  { through: 10, id: 'epic', name: '史诗' },
+  { through: 100, id: 'rare', name: '稀有' },
+  { through: Infinity, id: 'common', name: '普通' },
+]
 const state = { metric: 'calls', includeWeekendSleepers: true, modes: { reach: 0, speed: 0 }, measure: 2, page: 0, query: '', selected: null, detail: null, issue: false }
 const initialParams = new URLSearchParams(location.search)
 const initialMetric = initialParams.get('metric')
@@ -133,6 +139,7 @@ async function start() {
   layout(meta)
   const element = id => document.getElementById(id)
   const index = new Map(rows.map((row, i) => [row.id, i]))
+  const detailRanks = new Map()
   let outlines = []
   let ranked = []
   let max = 1
@@ -165,6 +172,35 @@ async function start() {
     pageNumber.max = pages
     pageNumber.value = state.page + 1
     pageNumber.disabled = element('page-jump-button').disabled = pages === 1
+  }
+
+  function renderSelectionRanks(selected) {
+    const meanCapitalTime = selected.capital[0][1]
+    const cards = stationMetrics.map(({ key, title, score, secondary }) => {
+      const isCalls = key === 'calls'
+      const metricScore = isCalls ? stopCalls : score
+      const rankingKey = isCalls && !state.includeWeekendSleepers ? 'callsWithoutWeekendSleepers' : key
+      if (!detailRanks.has(rankingKey)) {
+        const entries = rankRows(rows, metricScore, secondary)
+        detailRanks.set(rankingKey, new Map(entries.map(({ row, position }) => [row.id, position])))
+      }
+      const rank = detailRanks.get(rankingKey).get(selected.id)
+      const tier = rankTiers.find(({ through }) => rank <= through)
+      const value = number.format(metricScore(selected))
+      const detail = {
+        calls: `整周共 ${value} 趟`,
+        reach: `直达 ${value} 个${itemLabel}`,
+        threeHours: `可达 ${value} 个${itemLabel}`,
+        capitals: `直达 ${value} / ${meta.capitals.length} 个省会`,
+      }[key]
+      const average = key === 'capitals' && meanCapitalTime != null ?
+        `<span class="selection-rank-detail">最快用时均值 ${duration(meanCapitalTime)}</span>` : ''
+      const label = key === 'threeHours' ? '不限换乘 3 小时可达' : title
+      return `<div class="selection-rank" data-rarity="${tier.id}"><dt>${label}</dt>
+        <dd><strong>第 ${number.format(rank)} 名</strong><span class="selection-rank-tier">${tier.name}</span>
+          <span class="selection-rank-detail">${detail}</span>${average}</dd></div>`
+    })
+    return `<dl class="selection-ranks" aria-label="全国${itemLabel}排名">${cards.join('')}</dl>`
   }
 
   function displayMap() {
@@ -209,9 +245,8 @@ async function start() {
         (score(selected) ? '缺少可用于计算距离的坐标' : '无可达地点')
       farthestLine = `<p>最远可达${itemLabel} · ${result}</p>`
     }
-    const calls = state.metric === 'calls' ? stopCalls(selected) : selected.calls
     const capitalButton = state.detail ? '<button type="button" class="soft-button" id="open-capitals">查看各省会最快到达</button>' : ''
-    selection.innerHTML = `<h3>${escape(selected.name)}</h3>${local}<p>本周 ${number.format(calls)} 趟 · 直达 ${number.format(selected.reach[0])} 个${itemLabel} · 最多换乘 1 次 ${number.format(selected.reach[1])} 个${itemLabel}</p>${farthestLine}${status}${capitalButton}`
+    selection.innerHTML = `<h3>${escape(selected.name)}</h3>${local}${renderSelectionRanks(selected)}${farthestLine}${status}${capitalButton}`
     element('open-capitals')?.addEventListener('click', openCapitals)
   }
 

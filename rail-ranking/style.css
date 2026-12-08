@@ -438,6 +438,12 @@ h1 {
   background: #133333;
 }
 
+@media(min-width:901px) {
+  .map-card:has(.selection:not([hidden])) .map-area {
+    max-height: max(260px, calc(100svh - 405px));
+  }
+}
+
 .map-area canvas {
   width: 100%;
   height: 100%;
@@ -532,6 +538,7 @@ h1 {
   border: 1px solid #365554;
   border-radius: 8px;
   background: #193737;
+  container: place-details / inline-size;
 }
 
 .selection h3 {
@@ -544,6 +551,92 @@ h1 {
   color: #c7ded7;
   font-size: .85rem;
   line-height: 1.55;
+}
+
+.selection-ranks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin: 9px 0 0;
+}
+
+.selection-rank {
+  --rank-fg: #d6e5df;
+  --rank-edge: #4d6a65;
+  --rank-bg: #253f3d;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 4px;
+  padding: 7px 8px;
+  border: 1px solid var(--rank-edge);
+  border-radius: 7px;
+  background: var(--rank-bg);
+}
+
+.selection-rank[data-rarity="legendary"] {
+  --rank-fg: #ffdb89;
+  --rank-edge: #c59c51;
+  --rank-bg: #4d3d25;
+}
+
+.selection-rank[data-rarity="epic"] {
+  --rank-fg: #e1bdff;
+  --rank-edge: #9472b7;
+  --rank-bg: #40324e;
+}
+
+.selection-rank[data-rarity="rare"] {
+  --rank-fg: #b1d9ff;
+  --rank-edge: #668eb4;
+  --rank-bg: #273f54;
+}
+
+.selection-rank dt {
+  color: #e7f3ed;
+  font-size: .76rem;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+
+.selection-rank dd {
+  display: flex;
+  align-content: start;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  margin: 0;
+  color: var(--rank-fg);
+}
+
+.selection-rank strong {
+  font-size: .95rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.selection-rank-tier {
+  font-size: .7rem;
+  font-weight: 650;
+}
+
+.selection-rank-detail {
+  width: 100%;
+  color: #e1ece6;
+  font-size: .72rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+.selection-ranks + p {
+  margin-top: 8px;
+}
+
+@container place-details (min-width: 32rem) {
+  .selection-ranks {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .selection-rank dt {
+    min-block-size: 2.8em;
+  }
 }
 
 .selection button {
