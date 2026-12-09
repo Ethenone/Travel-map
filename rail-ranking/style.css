@@ -752,9 +752,16 @@ dialog::backdrop {
   .wrap {
     width: calc(100% - 20px);
   }
-  .nav,.nav-links {
-    gap: 10px;
-    min-height: 56px;
+  .nav {
+    flex-wrap: wrap;
+    gap: 0;
+    padding-top: 10px;
+  }
+  .nav-links {
+    flex: 0 0 100%;
+    flex-wrap: wrap;
+    gap: 0 14px;
+    min-height: 42px;
   }
   .nav-links a {
     font-size: .8rem;

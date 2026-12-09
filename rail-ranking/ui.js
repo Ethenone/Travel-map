@@ -7,8 +7,11 @@ const pages = [
 export function siteHeader(currentPage) {
   return `<header class="site-header"><div class="wrap nav">
     <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span>铁路通达榜</a>
-    <nav class="nav-links" aria-label="铁路通达榜">${pages.map(([page, path, name]) =>
-      `<a href="${path}"${currentPage === page ? ' aria-current="page"' : ''}>${name}</a>`).join('')}</nav>
+    <nav class="nav-links" aria-label="铁路通达榜">
+      ${pages.map(([page, path, name]) =>
+        `<a href="${path}"${currentPage === page ? ' aria-current="page"' : ''}>${name}</a>`).join('')}
+      <a href="https://github.com/Ethenone/Travel-map/blob/main/rail-ranking/README.md">GitHub</a>
+    </nav>
   </div></header>`
 }
 

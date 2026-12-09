@@ -1,5 +1,7 @@
 # 铁路通达榜
 
+[在线浏览铁路通达榜](https://ethenone.github.io/Travel-map/rail-ranking/)
+
 `index.html` 是城市榜，`stations.html` 是车站榜，`capitals.html` 是省会互通热图。把此目录随 Travel Atlas 的静态文件一起发布即可使用。榜单首屏读取排名摘要，点选地点后再读取对应的通达明细分片。热图读取同次构建生成的 `data/capital-matrix.json`，矩阵的行和列分别对应出发、到达城市。
 
 ## 更新数据
